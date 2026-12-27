@@ -1,6 +1,6 @@
 -- name: GetProfile :one
 SELECT u.id AS user_id, u.email, p.display_name, p.avatar_key, p.preferred_language,
-       p.preferences, (p.onboarding_completed_at IS NOT NULL) AS onboarding_completed, p.updated_at
+       p.preferences, (p.onboarding_completed_at IS NOT NULL)::boolean AS onboarding_completed, p.updated_at
 FROM users u
 JOIN user_profiles p ON p.user_id = u.id
 WHERE u.id = $1 AND u.deleted_at IS NULL;
@@ -15,7 +15,7 @@ SET display_name = $2,
     updated_at = clock_timestamp()
 WHERE user_id = $1
 RETURNING user_id, display_name, avatar_key, preferred_language, preferences,
-          (onboarding_completed_at IS NOT NULL) AS onboarding_completed, updated_at;
+          (onboarding_completed_at IS NOT NULL)::boolean AS onboarding_completed, updated_at;
 
 -- name: UpdateProfile :one
 UPDATE user_profiles
@@ -26,7 +26,7 @@ SET display_name = CASE WHEN $2::boolean THEN $3 ELSE display_name END,
     updated_at = clock_timestamp()
 WHERE user_id = $1
 RETURNING user_id, display_name, avatar_key, preferred_language, preferences,
-          (onboarding_completed_at IS NOT NULL) AS onboarding_completed, updated_at;
+          (onboarding_completed_at IS NOT NULL)::boolean AS onboarding_completed, updated_at;
 
 -- name: ResetProfile :exec
 UPDATE user_profiles

@@ -123,7 +123,7 @@ RETURNING id, email, status
 `
 
 type CreateUserParams struct {
-	Btrim        string
+	Email        string
 	PasswordHash *string
 }
 
@@ -134,7 +134,7 @@ type CreateUserRow struct {
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
-	row := q.db.QueryRow(ctx, createUser, arg.Btrim, arg.PasswordHash)
+	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash)
 	var i CreateUserRow
 	err := row.Scan(&i.ID, &i.Email, &i.Status)
 	return i, err
@@ -243,14 +243,14 @@ func (q *Queries) GetAuthSessionForUpdate(ctx context.Context, refreshTokenHash 
 }
 
 const getOnboardingIncomplete = `-- name: GetOnboardingIncomplete :one
-SELECT (onboarding_completed_at IS NULL) AS onboarding
+SELECT (onboarding_completed_at IS NULL)::boolean AS onboarding
 FROM user_profiles
 WHERE user_id = $1
 `
 
-func (q *Queries) GetOnboardingIncomplete(ctx context.Context, userID uuid.UUID) (interface{}, error) {
+func (q *Queries) GetOnboardingIncomplete(ctx context.Context, userID uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, getOnboardingIncomplete, userID)
-	var onboarding interface{}
+	var onboarding bool
 	err := row.Scan(&onboarding)
 	return onboarding, err
 }

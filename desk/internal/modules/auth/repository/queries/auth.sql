@@ -10,7 +10,7 @@ WHERE id = $1;
 
 -- name: CreateUser :one
 INSERT INTO users (email, password_hash, status)
-VALUES (lower(btrim($1)), $2, 'active')
+VALUES (lower(btrim(sqlc.arg(email))), sqlc.narg(password_hash), 'active')
 RETURNING id, email, status;
 
 -- name: CreateUserProfile :exec
@@ -24,7 +24,7 @@ VALUES ($1, 'trial', 'free')
 ON CONFLICT (user_id) DO NOTHING;
 
 -- name: GetOnboardingIncomplete :one
-SELECT (onboarding_completed_at IS NULL) AS onboarding
+SELECT (onboarding_completed_at IS NULL)::boolean AS onboarding
 FROM user_profiles
 WHERE user_id = $1;
 

@@ -4,9 +4,9 @@
 
 For new HTTP applications keep process startup in `cmd/`, private packages in `internal/` and feature code in `internal/modules/<feature>/`. Respect an existing layout. Add files when there is code to own.
 
-1. Configure shared database pools in `database/` and external clients in the application-wide `lib/`. Put reusable operations over clients in `service/`. Initialize each resource once at startup and close it on shutdown or partial startup failure.
+1. Configure shared database pools in `database/`, logging/tracing/metrics in `internal/observability/` (e.g., `logging.go`), and external clients in the application-wide `lib/`. Put reusable operations over clients in `service/`. Initialize each resource once at startup and close it on shutdown or partial startup failure.
 2. Assemble each substantial feature in `module.go`. Its `NewModule` accepts only the shared resources it needs, creates the query set, injects that into the business service and injects the service into the handler. Return only what callers use. For a single handler, wire it directly.
-3. Register ready handlers and middleware in the server router. Keep global middleware under `middleware/` and feature-only checks in the module. A handler that only calls a service should receive that service alone.
+3. Keep route registration in a dedicated `router.go` per module (exposing `RegisterRoutes`) rather than inside `handler.go`, and mount each module's router in the server package. Keep global middleware under `middleware/` and feature-only checks in the module. A handler that only calls a service should receive that service alone.
 4. Put request decoding and responses in `handler.go`, business decisions in `service.go`, wire types in `models.go` and error definitions and mappings in `error.go`. Separate complex validation only when it needs its own tests. Share response formatting across modules.
 
 ## Types, errors and concurrency

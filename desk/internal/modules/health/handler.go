@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"desk/internal/utils"
-
-	"github.com/go-chi/chi/v5"
 )
 
 type Pinger interface {
@@ -21,11 +19,6 @@ type Handler struct {
 
 func NewHandler(db, broker Pinger) *Handler {
 	return &Handler{db: db, broker: broker}
-}
-
-func (h *Handler) RegisterRoutes(r chi.Router) {
-	r.Get("/api/health", h.Health)
-	r.Get("/api/ready", h.Ready)
 }
 
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {

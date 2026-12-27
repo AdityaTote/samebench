@@ -61,6 +61,8 @@ desk/
 │   ├── middleware/
 │   │   ├── auth.go
 │   │   └── request_id.go
+│   ├── observability/
+│   │   └── logging.go
 │   ├── modules/
 │   │   ├── auth/
 │   │   ├── profile/
@@ -68,6 +70,7 @@ desk/
 │   │   ├── sources/
 │   │   ├── sessions/
 │   │   │   ├── module.go
+│   │   │   ├── router.go
 │   │   │   ├── handler.go
 │   │   │   ├── service.go
 │   │   │   ├── models.go
@@ -104,9 +107,11 @@ desk/
 | Location | What belongs here |
 | --- | --- |
 | `internal/lib/` | Construct reusable external clients once during startup. |
+| `internal/observability/` | Configure structured logging (`logging.go`), tracing and metrics shared across the process. |
 | `internal/service/` | Implement operations used across features, such as signing an upload or relaying committed events. |
 | `modules/<feature>/module.go` | Inject the pool and required clients into queries, business service and handler. |
-| `handler.go`, `models.go`, `error.go` | Decode requests, define wire types and map failures to safe Desk responses. |
+| `modules/<feature>/router.go` | Register module routes and route-level middleware via `RegisterRoutes`; called from `internal/server/server.go`. |
+| `handler.go`, `models.go`, `error.go` | Decode requests, define wire types and map failures to safe Desk responses. Keep route registration in `router.go`. |
 | `modules/<feature>/service.go` | Enforce ownership, business decisions and transactions. For Join, use admission facts to decide eligibility. |
 | `sqlc.yaml` and `repository/queries/` | Configure sqlc per module and write SQL here. Regenerate the Go files under `repository/` from the shared schema. |
 

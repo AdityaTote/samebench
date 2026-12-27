@@ -25,9 +25,9 @@ LIMIT $2;
 SELECT id, title, learning_objective, custom_instructions, created_at, updated_at
 FROM workspaces
 WHERE user_id = $1 AND deleted_at IS NULL
-  AND (updated_at, id) < ($2, $3)
+  AND (updated_at, id) < (sqlc.arg(updated_at)::timestamptz, sqlc.arg(id)::uuid)
 ORDER BY updated_at DESC, id DESC
-LIMIT $4;
+LIMIT sqlc.arg(page_limit);
 
 -- name: UpdateWorkspace :one
 UPDATE workspaces
