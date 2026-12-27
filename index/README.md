@@ -6,7 +6,8 @@ Index consumes Desk's `source.ingestion.v1` messages and publishes complete revi
 
 1. Start the dependencies in `../compose.yaml`. Provision a private S3 bucket and use the same bucket in Desk and Index. For local S3, provide `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `INDEX_S3_ENDPOINT`. In deployed environments, use the service's AWS role and private bucket.
 2. Set the values in `.env.example` through the environment or a local `.env`. Set an approved Gemini key and two distinct operation tokens. Each token setting is a JSON array to support rotation.
-3. Run from `index/`:
+3. Edit `config/config.toml` for application limits, model paths and the shared embedding model/profile. Existing `INDEX_*` environment settings override the file. The embedding model, profile and dimensions are validated against the shared Tutor/PostgreSQL contract.
+4. Run from `index/`:
 
    ```sh
    uv sync --locked

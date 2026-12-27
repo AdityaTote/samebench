@@ -5,10 +5,11 @@ import httpx
 from pydantic import BaseModel, StrictFloat, ValidationError
 
 from src.worker.error import IngestionError
+from src.worker.schema import PROFILE
 from src.worker.utils import retry_delay
 
 GEMINI_MODEL = "gemini-embedding-2"
-GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:embedContent"
+GEMINI_DIMENSIONS = 768
 
 
 class EmbeddingBody(BaseModel):
@@ -42,7 +43,9 @@ def bad_credentials(response: httpx.Response) -> bool:
 
 
 def validate_vector(vector: list[float]) -> list[float]:
-    if len(vector) != 768 or any(not math.isfinite(value) or abs(value) > 1e10 for value in vector):
+    if len(vector) != GEMINI_DIMENSIONS or any(
+        not math.isfinite(value) or abs(value) > 1e10 for value in vector
+    ):
         raise IngestionError(
             "INVALID_VECTOR", "The provider returned an incompatible embedding.", retryable=True
         )
@@ -54,21 +57,36 @@ def validate_vector(vector: list[float]) -> list[float]:
 
 
 class Gemini:
-    def __init__(self, client: httpx.AsyncClient, key: str) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        key: str,
+        *,
+        model: str = GEMINI_MODEL,
+        dimensions: int = GEMINI_DIMENSIONS,
+        timeout_seconds: float = 25,
+        profile: str = PROFILE,
+    ) -> None:
+        if model != GEMINI_MODEL or dimensions != GEMINI_DIMENSIONS or profile != PROFILE:
+            raise ValueError("Embedding configuration must match the shared retrieval profile")
+        self.model = model
+        self.dimensions = dimensions
+        self.timeout_seconds = timeout_seconds
+        self.url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
         self.client = client
         self.key = key
         self.config_invalid = False
 
     async def embed(self, text: str) -> list[float]:
         try:
-            async with asyncio.timeout(25):
+            async with asyncio.timeout(self.timeout_seconds):
                 response = await self.client.post(
-                    GEMINI_URL,
+                    self.url,
                     headers={"x-goog-api-key": self.key},
                     json={
-                        "model": f"models/{GEMINI_MODEL}",
+                        "model": f"models/{self.model}",
                         "content": {"parts": [{"text": text}]},
-                        "outputDimensionality": 768,
+                        "outputDimensionality": self.dimensions,
                     },
                 )
         except (httpx.RequestError, TimeoutError) as exc:

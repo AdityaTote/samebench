@@ -62,7 +62,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         stack.callback(s3.close)
         stack.callback(executor.shutdown, wait=True, cancel_futures=True)
         storage = Storage(s3, settings.s3_bucket, executor)
-        gemini = Gemini(client, settings.gemini_api_key.get_secret_value())
+        gemini = Gemini(
+            client,
+            settings.gemini_api_key.get_secret_value(),
+            model=settings.embedding_model,
+            dimensions=settings.embedding_dimensions,
+            timeout_seconds=settings.embedding_timeout_seconds,
+            profile=settings.embedding_profile,
+        )
         repository = Repository(pool, f"index-{uuid4()}", settings.lease_seconds)
         semantic: SentenceDistances | None = None
         semantic_version = ""

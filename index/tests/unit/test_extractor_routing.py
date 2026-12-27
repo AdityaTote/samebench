@@ -188,7 +188,7 @@ def test_media_probe_and_ffmpeg_on_generated_media(tmp_path: Path) -> None:
 
 
 async def test_acquire_skips_browser_render_when_document_parsers_disabled() -> None:
-    config = Settings(
+    config = Settings(  # pyright: ignore[reportCallIssue]
         database_url="postgresql://user:pass@localhost/db",  # type: ignore[arg-type]
         rabbitmq_url="amqp://user:pass@localhost/",  # type: ignore[arg-type]
         s3_bucket="bucket",

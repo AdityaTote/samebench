@@ -1,0 +1,25 @@
+# Index application defaults. INDEX_* environment values override this file.
+s3_region = "us-east-1"
+
+concurrency = 2
+prefetch = 4
+lease_seconds = 60
+drain_seconds = 30
+max_input_bytes = 52428800
+
+allow_remote = false
+document_parsers = false
+legacy_office = false
+
+# Shared retrieval profile, paired with Tutor and PostgreSQL vector(768).
+embedding_model = "gemini-embedding-2"
+embedding_dimensions = 768
+embedding_profile = "gemini-embedding-2:768:search:v1"
+embedding_timeout_seconds = 25
+
+# Optional local model and tool paths. Uncomment once provisioned.
+# semantic_model = "/path/to/e5-onnx"
+# speech_model = "/path/to/faster-whisper-model"
+# pdf_models = "/path/to/docling-models"
+# tessdata = "/path/to/tessdata"
+# browser_executable = "/path/to/chrome-headless-shell"
