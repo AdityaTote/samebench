@@ -2935,6 +2935,23 @@ torch = [
 ]
 
 [[package]]
+name = "samebench-e5"
+version = "0.1.0"
+source = { directory = "../shared/e5" }
+dependencies = [
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "tokenizers" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=1.26,<3" },
+    { name = "onnxruntime", specifier = ">=1.24,<2" },
+    { name = "tokenizers", specifier = ">=0.22,<1" },
+]
+
+[[package]]
 name = "samebench-index"
 version = "0.1.0"
 source = { virtual = "." }
@@ -2947,7 +2964,10 @@ dependencies = [
     { name = "httpx" },
     { name = "prometheus-client" },
     { name = "pydantic-settings" },
+    { name = "requests" },
+    { name = "samebench-e5" },
     { name = "uvicorn" },
+    { name = "youtube-transcript-api" },
 ]
 
 [package.optional-dependencies]
@@ -2987,6 +3007,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
+    { name = "types-requests" },
 ]
 
 [package.metadata]
@@ -3010,6 +3031,8 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.10,<3" },
     { name = "python-docx", marker = "extra == 'documents'", specifier = ">=1.2,<2" },
     { name = "python-pptx", marker = "extra == 'documents'", specifier = ">=1.0,<2" },
+    { name = "requests", specifier = ">=2.32,<3" },
+    { name = "samebench-e5", directory = "../shared/e5" },
     { name = "tokenizers", marker = "extra == 'semantic'", specifier = ">=0.22,<1" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'pdf'", specifier = ">=2.2.2,<3", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'pdf'", specifier = ">=2.2.2,<3" },
@@ -3017,6 +3040,7 @@ requires-dist = [
     { name = "torchvision", marker = "sys_platform != 'linux' and extra == 'pdf'", specifier = "<1" },
     { name = "trafilatura", marker = "extra == 'documents'", specifier = ">=2,<3" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
+    { name = "youtube-transcript-api", specifier = ">=1.2,<2" },
 ]
 provides-extras = ["documents", "browser", "media", "pdf", "semantic"]
 
@@ -3028,6 +3052,7 @@ dev = [
     { name = "pytest", specifier = ">=8.4" },
     { name = "pytest-asyncio", specifier = ">=1.1" },
     { name = "ruff", specifier = ">=0.12" },
+    { name = "types-requests", specifier = ">=2.33.0.20261030" },
 ]
 
 [[package]]
@@ -3392,6 +3417,18 @@ wheels = [
 ]
 
 [[package]]
+name = "types-requests"
+version = "2.33.0.20261030"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a6/15/63ec82f647272ae3df5124def156344ab8856d29d8c4931947f1f15c003b/types_requests-2.33.0.20261030.tar.gz", hash = "sha256:42d75eb02ed0f8220904c8fc08d3129742e7fce42fd5cf706395c8bb4c0ad990", size = 25538, upload-time = "2026-10-30T07:50:39.413Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/95/35/77ed86be430bd179d34905d62cdb5ba6747c635737092088fcf03c753c61/types_requests-2.33.0.20261030-py3-none-any.whl", hash = "sha256:06cfc2e92399bf46eda78a65cd0e2203d29ebbeede78b4ab0a5922f749ce1492", size = 21450, upload-time = "2026-10-30T07:50:38.247Z" },
+]
+
+[[package]]
 name = "types-s3transfer"
 version = "0.19.3"
 source = { registry = "https://pypi.org/simple" }
@@ -3587,4 +3624,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/38/02/eef443559563ef8f2e10469387b8b1e97cb5efee95b288a56da60801f7ee/yarl-1.25.1-cp315-cp315t-win_amd64.whl", hash = "sha256:b13b88747769537f3d32e89e3a735da10c0a9e35d7322928c701b5f93d3afffd", size = 106811, upload-time = "2026-09-15T19:34:54.935Z" },
     { url = "https://files.pythonhosted.org/packages/88/91/41e284ca2cf5211e05dae031d126a3668aea88fa759df56e7e35c6ad25ba/yarl-1.25.1-cp315-cp315t-win_arm64.whl", hash = "sha256:783dd1467083f4d3f7722ad6a313f24c173e7571372738fcb7a6e6d1ba48df25", size = 101804, upload-time = "2026-09-15T19:34:57.231Z" },
     { url = "https://files.pythonhosted.org/packages/54/22/318c7980066769c6bcd9221ed2248294f5698811da099013098c670565ed/yarl-1.25.1-py3-none-any.whl", hash = "sha256:681c758b0490f9e96b78e5fa8e8dc6e648e9185bb6eaebe73183c33ea0c445f3", size = 63617, upload-time = "2026-09-15T19:34:59.616Z" },
+]
+
+[[package]]
+name = "youtube-transcript-api"
+version = "1.2.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "defusedxml" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fa/40/ef192655a268084853b2f196b5770e97566c7ada51864a2a303f06ca6585/youtube_transcript_api-1.2.6.tar.gz", hash = "sha256:5a31850bdf394ef3679c0356d681053e6f96d79fd93febdb9c8e32e69bd741a1", size = 471285, upload-time = "2026-12-03T12:10:49.685Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/7f/97ecdc6b79c12e0291382b925e228cbb654b3c4b4fffd6b391afe7fcb893/youtube_transcript_api-1.2.6-py3-none-any.whl", hash = "sha256:64d7229a1804cb217dc968e5388d178db59adb92c091867eb4b86f0a845d4fd5", size = 486277, upload-time = "2026-12-03T12:10:48.57Z" },
 ]

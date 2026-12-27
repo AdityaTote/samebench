@@ -85,6 +85,9 @@ async def complete_job_on_conn(conn: DbConnection, claim: JobClaim) -> bool:
         UPDATE post_call_jobs
         SET status = 'completed',
             completed_at = now(),
+            error_code = NULL,
+            error_message = NULL,
+            failed_at = NULL,
             lease_owner = NULL,
             lease_until = NULL,
             next_attempt_at = NULL,

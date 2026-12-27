@@ -25,7 +25,6 @@ def test_desk_grant_contract(tmp_path):
         worker_probe_token=SecretStr("probe"),
         worker_metrics_token=SecretStr("metrics"),
         sarvam_api_key=SecretStr("test"),
-        gemini_api_key=SecretStr("test"),
     )
     verifier = GrantVerifier(settings)
     now = int(time.time())

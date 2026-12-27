@@ -3,8 +3,8 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PositiveInt
+from samebench_e5 import PROFILE as PROFILE
 
-PROFILE = "gemini-embedding-2:768:search:v1"
 ROUTE = "source.ingestion.v1"
 QUEUE = "ingest.work.v1"
 WORK = "samebench.work"

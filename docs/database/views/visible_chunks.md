@@ -32,7 +32,7 @@ The first 13 columns come from `chunks.*`. Four more come from [source_versions]
 
 ## Semantic search
 
-Bind `$1` to the authenticated account, `$2` to the authorized workspace, `$3` to the paired profile and `$4` to its query vector. Use `gemini-embedding-2:768:search:v1`. Tutor explicitly requests 768 dimensions and rejects a wrong width before executing either search. Smaller cosine distances rank first.
+Bind `$1` to the authenticated account, `$2` to the authorized workspace, `$3` to the paired profile and `$4` to its query vector. Use `multilingual-e5-base:768:search:v1`. Tutor validates 768 dimensions and rejects a wrong width before executing either search. Smaller cosine distances rank first.
 
 ```sql
 SELECT c.id, c.source_id, c.version, c.title, c.content, c.locations,

@@ -16,7 +16,20 @@ if TYPE_CHECKING:
 
 
 def locations(passage: Passage) -> list[dict[str, object]]:
-    return [location.model_dump(exclude_none=True) for location in passage.locations]
+    result: list[dict[str, object]] = []
+    for location in passage.locations:
+        data = location.model_dump(exclude_none=True)
+        if (
+            location.video_id
+            and location.start_seconds is not None
+            and location.end_seconds is not None
+        ):
+            data["start_ms"] = round(location.start_seconds * 1000)
+            data["end_ms"] = max(
+                round(location.end_seconds * 1000), round(location.start_seconds * 1000) + 1
+            )
+        result.append(data)
+    return result
 
 
 def metadata(passage: Passage) -> dict[str, object]:

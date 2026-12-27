@@ -39,7 +39,9 @@ class Manifest(BaseModel):
     source_digest: str
     snapshot_ref: str | None
     title: str
-    profile: Literal["gemini-embedding-2:768:search:v1"] = PROFILE
+    profile: Literal["multilingual-e5-base:768:search:v1", "gemini-embedding-2:768:search:v1"] = (
+        PROFILE
+    )
     extractor: str
     content_type: ContentType
     mime_type: str

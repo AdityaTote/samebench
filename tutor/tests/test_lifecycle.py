@@ -5,7 +5,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import asyncpg
-import httpx
 import pytest
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pydantic import SecretStr
@@ -23,6 +22,11 @@ async def test_claim_reconnect_and_finish():
     dsn = os.getenv("TUTOR_TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("TUTOR_TEST_DATABASE_URL requires an isolated migrated PostgreSQL")
+
+    async def fixture(query: str) -> list[float]:
+        assert query == "TTL"
+        return [1.0] + [0.0] * 767
+
     pool = await asyncpg.create_pool(dsn, min_size=1, max_size=4)
     repository = SessionRepository(pool, 15)
     user, workspace, session, grant = (uuid4() for _ in range(4))
@@ -66,19 +70,17 @@ async def test_claim_reconnect_and_finish():
                 worker_probe_token=SecretStr("probe"),
                 worker_metrics_token=SecretStr("metrics"),
                 sarvam_api_key=SecretStr("fixture"),
-                gemini_api_key=SecretStr("fixture"),
                 indic_smart_turn_model_path=Path(asset),
             )
             connection = SmallWebRTCConnection(ice_servers=[])
             try:
-                async with httpx.AsyncClient() as client:
-                    worker, playback = await build_voice(
-                        Call(repository, first),
-                        connection,
-                        Retrieval(repository, client, "fixture"),
-                        settings,
-                    )
-                    assert worker is not None and playback is not None
+                worker, playback = await build_voice(
+                    Call(repository, first),
+                    connection,
+                    Retrieval(repository, fixture),
+                    settings,
+                )
+                assert worker is not None and playback is not None
             finally:
                 await connection.disconnect()
         await repository.activate(first)
@@ -105,7 +107,7 @@ async def test_claim_reconnect_and_finish():
                     """INSERT INTO source_versions(id,workspace_id,source_id,version,input_kind,
                        inline_text,status,ready_at,embedding_profile)
                        VALUES($1,$2,$3,1,'paste','TTL means time to live','ready',now(),
-                       'gemini-embedding-2:768:search:v1')""",
+                       'multilingual-e5-base:768:search:v1')""",
                     revision,
                     scope,
                     source,
@@ -122,19 +124,12 @@ async def test_claim_reconnect_and_finish():
                     json.dumps(vector),
                 )
 
-        def fixture(request: httpx.Request) -> httpx.Response:
-            body = json.loads(request.content)
-            assert body["outputDimensionality"] == 768
-            assert body["content"]["parts"][0]["text"].startswith("task: search result | query: ")
-            return httpx.Response(200, json={"embedding": {"values": vector}})
-
-        async with httpx.AsyncClient(transport=httpx.MockTransport(fixture)) as client:
-            retrieval = Retrieval(repository, client, "fixture")
-            passages = await retrieval.search(first, SearchArgs(query="TTL"))
-            assert [p["source_id"] for p in passages] == [str(own_source)]
-            assert not await retrieval.search(
-                first, SearchArgs(query="TTL", source_ids=[foreign_source])
-            )
+        retrieval = Retrieval(repository, fixture)
+        passages = await retrieval.search(first, SearchArgs(query="TTL"))
+        assert [p["source_id"] for p in passages] == [str(own_source)]
+        assert not await retrieval.search(
+            first, SearchArgs(query="TTL", source_ids=[foreign_source])
+        )
         with pytest.raises(CallError, match="GRANT_SCOPE_MISMATCH"):
             await repository.claim(token.model_copy(update={"sub": other_user}))
         await repository.append_turn(first, "user", "What is TTL?", 100, 100)

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from yarl import URL
 
 from src.worker.error import IngestionError
+from src.worker.extraction.youtube import is_youtube_host
 from src.worker.utils import retry_delay
 
 
@@ -99,10 +100,7 @@ async def download(
                     raise IngestionError(
                         "UNSAFE_URL", "Browser resources must stay on the original origin."
                     )
-                if url.host and (
-                    url.host.rstrip(".").lower().split(".")[-2:] == ["youtube", "com"]
-                    or url.host.rstrip(".").lower() == "youtu.be"
-                ):
+                if is_youtube_host(url.host):
                     raise IngestionError(
                         "YOUTUBE_ACCESS_REQUIRED", "An authorized timed-caption source is required."
                     )

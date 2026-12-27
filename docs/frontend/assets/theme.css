@@ -1,0 +1,32 @@
+/* Import after Tailwind in web/src/app/globals.css. Bind font variables in the root layout. */
+@theme inline {
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+  --font-reading: var(--font-lora), Georgia, serif;
+  --font-annotation: var(--font-caveat), cursive;
+  --color-board: #203F37;
+  --color-board-hover: #162F29;
+  --color-accent: #A44221;
+  --color-accent-hover: #893519;
+  --color-paper: #FAF9F4;
+  --color-surface: #FFFEFA;
+  --color-rail: #F1F1E9;
+  --color-selected: #E6EDE5;
+  --color-lesson: #E8EEE3;
+  --color-ink: #212F2A;
+  --color-secondary: #5F6B64;
+  --color-rule: #DDDCD2;
+  --color-field: #7E8981;
+  --color-danger: #AD3431;
+  --color-waiting: #8D5314;
+  --radius-control: 9px;
+  --radius-panel: 12px;
+  --spacing-rail: 268px;
+  --spacing-control: 46px;
+}
+@layer base {
+  body { @apply bg-paper text-ink font-sans antialiased; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+}

@@ -33,7 +33,7 @@ llm_synthesis_reasoning_effort = ""
 llm_analysis_reasoning_effort = "medium"
 llm_synthesis_temperature = 0.4
 llm_analysis_temperature = 0.6
-llm_max_output_tokens = 4096
+llm_max_output_tokens = 8192
 llm_timeout_seconds = 60.0
 llm_chunk_char_limit = 24000
 

@@ -148,7 +148,7 @@ func (c *Config) GoogleEnabled() bool {
 	return c.GoogleClientID != "" && c.GoogleClientSecret != "" && c.GoogleRedirectURI != ""
 }
 
-const defaultAllowedMIMETypes = "application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown,image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,audio/mp4,audio/x-m4a,video/mp4,video/webm"
+const defaultAllowedMIMETypes = "application/pdf,application/msword,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown,text/vtt,application/x-subrip,application/srt,image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,audio/mp4,audio/x-m4a,video/mp4,video/webm"
 
 func Load() (*Config, error) {
 	k := koanf.New(".")
@@ -185,7 +185,7 @@ func Load() (*Config, error) {
 		PasteMaxChars:              100000,
 		PasteInlineMaxBytes:        8192,
 		AllowedSourceMIMETypes:     defaultAllowedMIMETypes,
-		EmbeddingProfile:           "gemini-embedding-2:768:search:v1",
+		EmbeddingProfile:           "multilingual-e5-base:768:search:v1",
 		GoogleScopes:               "openid email profile",
 		VoiceSigningIssuer:         "samebench-desk",
 		VoiceSigningAudience:       "samebench-tutor",

@@ -55,20 +55,31 @@ class Registry:
 
                 @connection.event_handler("app-message")
                 async def message(_connection: SmallWebRTCConnection, data: object) -> None:
-                    if (
-                        not isinstance(data, dict)
-                        or call.stopped.is_set()
-                        or call.connected_at is None
-                    ):
+                    if not isinstance(data, dict):
                         return
-                    if data.get("type") == "call.hangup" and isinstance(
-                        data.get("request_id"), str
-                    ):
+                    msg_type = data.get("type")
+                    if call.stopped.is_set() or call.connected_at is None:
+                        if msg_type == "playback.progress":
+                            logger.warning(
+                                "playback_progress_dropped",
+                                session_id=str(call.claim.session_id),
+                                reason="stopped" if call.stopped.is_set() else "not_connected",
+                            )
+                        return
+                    if msg_type == "call.hangup" and isinstance(data.get("request_id"), str):
                         call.stop("user_hangup")
-                    elif data.get("type") == "playback.progress":
+                    elif msg_type == "playback.progress":
                         rid, segment = data.get("response_id"), data.get("segment")
                         if isinstance(rid, str) and type(segment) is int:
                             await playback.progress(rid, segment)
+                        else:
+                            logger.warning(
+                                "playback_progress_dropped",
+                                session_id=str(call.claim.session_id),
+                                reason="invalid_payload",
+                                response_id_type=type(rid).__name__,
+                                segment_type=type(segment).__name__,
+                            )
 
                 async with asyncio.timeout(self.settings.peer_connection_timeout_seconds):
                     try:

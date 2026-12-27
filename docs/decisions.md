@@ -11,7 +11,7 @@ The four service names also identify the folders under `docs/`. Desk is the appl
 - A source replacement becomes active only after complete validation. A failed replacement leaves the earlier edition usable.
 - Memory uses Markdown text. Keep report lists, preferences and transcript archives in their structured formats. Explicit preferences win over inferred notes.
 - Recall processes ended sessions with confirmed dialogue. Empty and failed calls require no tasks.
-- Desk records `gemini-embedding-2:768:search:v1` on each source revision. Index and Tutor use [Gemini Embedding 2](samebench-index/processing.md) with explicit `output_dimensionality=768` and cosine distance for retrieval.
+- Desk records `multilingual-e5-base:768:search:v1` on each source revision. Index and Tutor use [local multilingual E5 Base](samebench-index/processing.md) with normalized 768-dimensional vectors and cosine distance for retrieval.
 
 ## Decisions before rollout
 

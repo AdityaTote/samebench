@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import httpx
 import pytest
+import structlog.testing
+from pydantic import SecretStr
 
-from src.core.llm import extract_json_object
+from src.config import Settings
+from src.core.llm import LLMClient, extract_json_object
 from src.worker.error import TransientTaskError
 from src.worker.schema import TranscriptTurnRecord
 from src.worker.tasks.study_report.schema import SourceReference, StudyReportOutput
@@ -66,3 +70,54 @@ def test_chunk_turns_splits_at_turn_boundaries() -> None:
     chunks = chunk_turns(turns, max_chars=700)
     assert len(chunks) == 3
     assert [t.sequence_no for c in chunks for t in c] == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.asyncio
+async def test_llm_client_logs_safe_metadata_on_empty_content() -> None:
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"x-request-id": "req-123"},
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "length",
+                        "message": {
+                            "content": "",
+                            "reasoning_content": "private-reasoning-text-must-not-log",
+                        },
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 500,
+                    "completion_tokens": 8192,
+                    "completion_tokens_details": {"reasoning_tokens": 8192},
+                },
+            },
+        )
+
+    settings = Settings(llm_api_key=SecretStr("test-key"))  # pyright: ignore[reportCallIssue]
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as http:
+        client = LLMClient(http, settings)
+        with (
+            structlog.testing.capture_logs() as logs,
+            pytest.raises(TransientTaskError, match="empty"),
+        ):
+            await client.complete_json(
+                system_prompt="sys",
+                user_content="user",
+                model="sarvam-105b",
+                temperature=0.6,
+                reasoning_effort="medium",
+                max_tokens=8192,
+            )
+
+    assert len(logs) == 1
+    entry = logs[0]
+    assert entry["event"] == "llm_empty_response"
+    assert entry["finish_reason"] == "length"
+    assert entry["has_reasoning_content"] is True
+    assert entry["reasoning_tokens"] == 8192
+    assert entry["request_id"] == "req-123"
+    assert "private-reasoning-text-must-not-log" not in str(entry)

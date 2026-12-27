@@ -11,7 +11,7 @@ Run from this directory with the shared PostgreSQL migrations applied.
 1. Install the pinned environment with `uv sync --locked`.
 2. Copy `.env.example` to `.env`. Set the database URL, Desk's raw 32-byte
    Ed25519 **public** key (standard base64), distinct operations credentials and
-   Sarvam/Gemini keys. Desk must use the corresponding persistent signing key.
+   Sarvam key and local E5 Base model. Desk must use the corresponding persistent signing key.
 3. Provision the Indic Smart Turn base int8 ONNX model at
    `models/indic-smart-turn-base-int8.onnx`. The tested file is
    [adimyth/indic-smart-turn](https://huggingface.co/adimyth/indic-smart-turn/blob/main/indic-smart-turn-base-int8.onnx),
@@ -53,7 +53,7 @@ construction and never make billable speech or model calls.
 
 The local tests validate grant verification, session claim races, reconnect,
 duration settlement, SDK construction and offer/answer, operations and
-completion routing. Live Sarvam/Gemini calls, the browser SDK's confirmed playback,
+completion routing. Live Sarvam calls, the browser SDK's confirmed playback,
 real-network TURN and qualitative teaching/retrieval evaluation still require
 authorized end-to-end testing. Query embedding token metering depends on an
 actual provider measurement.

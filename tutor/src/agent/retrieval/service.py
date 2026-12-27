@@ -1,9 +1,10 @@
 import json
 import math
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
-import httpx
 from pydantic import BaseModel, Field
+from samebench_e5 import PROFILE
 
 from src.agent.session.repository import SessionRepository
 from src.agent.session.schema import Claim
@@ -14,30 +15,17 @@ class SearchArgs(BaseModel):
     source_ids: list[UUID] | None = Field(default=None, max_length=40)
 
 
-class EmbeddingResponse(BaseModel):
-    embedding: dict[str, list[float]]
-
-
 class Retrieval:
-    def __init__(self, repository: SessionRepository, client: httpx.AsyncClient, key: str):
+    def __init__(
+        self, repository: SessionRepository, embed: Callable[[str], Awaitable[list[float]]]
+    ):
         self.repository = repository
-        self.client = client
-        self.key = key
+        self.embed = embed
 
     async def search(self, claim: Claim, args: SearchArgs) -> list[dict[str, object]]:
         async with self.repository.pool.acquire() as conn, conn.transaction():
             await self.repository.lock_owned(conn, claim)
-        response = await self.client.post(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
-            headers={"x-goog-api-key": self.key},
-            json={
-                "model": "models/gemini-embedding-2",
-                "outputDimensionality": 768,
-                "content": {"parts": [{"text": f"task: search result | query: {args.query}"}]},
-            },
-        )
-        response.raise_for_status()
-        vector = EmbeddingResponse.model_validate_json(response.content).embedding["values"]
+        vector = await self.embed(args.query)
         if (
             len(vector) != 768
             or not all(math.isfinite(x) for x in vector)
@@ -52,7 +40,7 @@ class Retrieval:
                     JOIN users u ON u.id=w.user_id
                     WHERE w.user_id=$1 AND c.workspace_id=$2 AND u.status='active'
                     AND u.deleted_at IS NULL
-                    AND c.embedding_profile='gemini-embedding-2:768:search:v1'
+                    AND c.embedding_profile=$6
                     AND ($4::uuid[] IS NULL OR c.source_id=ANY($4))
                 ), semantic AS (
                     SELECT id, row_number() OVER (ORDER BY embedding <=> $3::vector,id) AS rank
@@ -75,6 +63,7 @@ class Retrieval:
                 json.dumps(vector),
                 args.source_ids,
                 args.query,
+                PROFILE,
             )
         return [
             {

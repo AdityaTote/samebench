@@ -11,20 +11,16 @@ from src.core.storage import Storage
 from src.database.pool import check_schema
 from src.worker.extraction.router import check_parser
 from src.worker.handler import DeliveryHandler
-from src.worker.indexing.embed import Gemini
 from src.worker.service import Ingestion
 
 logger = logging.getLogger("index.worker")
 
 
 class Worker:
-    def __init__(
-        self, config: Settings, ingestion: Ingestion, storage: Storage, gemini: Gemini
-    ) -> None:
+    def __init__(self, config: Settings, ingestion: Ingestion, storage: Storage) -> None:
         self.config = config
         self.ingestion = ingestion
         self.storage = storage
-        self.gemini = gemini
         self.stopping = asyncio.Event()
         self.heartbeat = monotonic()
         self.ready_at = 0.0
@@ -46,8 +42,6 @@ class Worker:
         )
 
     async def prerequisite(self) -> str:
-        if self.gemini.config_invalid or not self.gemini.key.strip():
-            return "EMBEDDING_CONFIGURATION"
         try:
             async with asyncio.timeout(6):
                 await check_schema(self.ingestion.repository.pool)

@@ -66,3 +66,24 @@ func TestSHA256Base64Validation(t *testing.T) {
 		t.Fatal("expected invalid checksums to fail")
 	}
 }
+
+func TestClassifyAdditionalSourceMIMEs(t *testing.T) {
+	cases := []struct{ mime, kind, ext string }{
+		{"application/msword", "document", ".doc"},
+		{"application/vnd.ms-powerpoint", "document", ".ppt"},
+		{"text/vtt", "text", ".vtt"},
+		{"application/x-subrip", "text", ".srt"},
+		{"application/srt", "text", ".srt"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.mime, func(t *testing.T) {
+			kind, ext, ok := ClassifySourceMIME(tc.mime)
+			if !ok || kind != tc.kind || ext != tc.ext {
+				t.Fatalf("expected %s %s, got %s %s (%t)", tc.kind, tc.ext, kind, ext, ok)
+			}
+		})
+	}
+	if _, _, ok := ClassifySourceMIME("application/x-executable"); ok {
+		t.Fatal("unsupported executable must be rejected")
+	}
+}

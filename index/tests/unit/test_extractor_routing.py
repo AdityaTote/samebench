@@ -192,7 +192,6 @@ async def test_acquire_skips_browser_render_when_document_parsers_disabled() -> 
         database_url="postgresql://user:pass@localhost/db",  # type: ignore[arg-type]
         rabbitmq_url="amqp://user:pass@localhost/",  # type: ignore[arg-type]
         s3_bucket="bucket",
-        gemini_api_key="key",  # type: ignore[arg-type]
         probe_tokens=["probe"],  # type: ignore[arg-type]
         metrics_tokens=["metrics"],  # type: ignore[arg-type]
         allow_remote=True,

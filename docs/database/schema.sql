@@ -1,6 +1,6 @@
 -- Samebench | PostgreSQL + pgvector | V1 baseline | empty database
--- Provision pgvector and use UTF-8. Retrieval profile gemini-embedding-2:768:search:v1.
--- Index and Tutor both request output_dimensionality=768 from gemini-embedding-2.
+-- Provision pgvector and use UTF-8. Retrieval profile multilingual-e5-base:768:search:v1.
+-- Index and Tutor share the local multilingual E5 Base encoder.
 -- Application queries must resolve the authenticated owner and workspace.
 -- Database grants and service roles are deployment-specific and intentionally omitted.
 BEGIN;

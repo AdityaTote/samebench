@@ -34,6 +34,9 @@ class Location(BaseModel):
     start_seconds: float | None = Field(default=None, ge=0)
     end_seconds: float | None = Field(default=None, gt=0)
     language: str | None = None
+    video_id: str | None = None
+    caption_type: Literal["manual", "auto-generated"] | None = None
+    provider: str | None = None
 
     @model_validator(mode="after")
     def validate_lines(self) -> "Location":

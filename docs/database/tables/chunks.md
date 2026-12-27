@@ -24,7 +24,7 @@ A chunk combines citable evidence with semantic and keyword representations. Thi
 | `locations` | `jsonb` | No | — | Nonempty JSON array of typed source locations. Validate page, slide, section or ordered time ranges in the service. |
 | `metadata` | `jsonb` | No | `'{}'` | Passage attributes such as language, section path or derivation details. |
 | `input_fingerprint` | `text` | No | — | Stable fingerprint of the actual embedding input and configuration for safe retries. |
-| `embedding` | `vector(768)` | No | — | [Gemini Embedding 2](../../samebench-index/processing.md) with explicit `output_dimensionality=768`. Validate the profile before writing. |
+| `embedding` | `vector(768)` | No | — | [Multilingual E5 Base](../../samebench-index/processing.md) with normalized 768-dimensional vectors. Validate the profile before writing. |
 | `search_vector` | `tsvector` | Yes | Generated | PostgreSQL computes and stores keyword terms from `search_text` using the `simple` configuration. Omit it from writes. |
 | `created_at` | `timestamptz` | No | `now()` | When the passage was staged. This timestamp does not establish search availability. |
 
@@ -34,7 +34,7 @@ A chunk combines citable evidence with semantic and keyword representations. Thi
 [{"page":24,"section":"Cache invalidation"},{"page":25,"section":"Cache invalidation"}]
 ```
 
-For a time-based clip the same column might hold `[{"start_ms":125000,"end_ms":153000}]`. Never invent an exact location for evidence whose position is unknown.
+For a time-based clip the same column might hold `[{"start_ms":125000,"end_ms":153000}]`. Never invent an exact location for evidence whose position is unknown. YouTube caption locations retain the canonical URL, video ID, language, caption type, provider and original second-based ranges, with millisecond ranges added at publication.
 
 A batch can exist in this table before publication. Query [visible_chunks](../views/visible_chunks.md) to keep partial, retired and deleted material out of retrieval. The baseline has a GIN index for keyword search and a scope index. It defines no approximate vector index. Changing dimensions requires a coordinated schema and re-embedding change.
 

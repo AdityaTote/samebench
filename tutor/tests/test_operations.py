@@ -22,7 +22,6 @@ def test_operations_startup(monkeypatch: pytest.MonkeyPatch):
         "WORKER_PROBE_TOKEN": "probe",
         "WORKER_METRICS_TOKEN": "metrics",
         "SARVAM_API_KEY": "fixture",
-        "GEMINI_API_KEY": "fixture",
         "INDIC_SMART_TURN_MODEL_PATH": asset,
     }.items():
         monkeypatch.setenv(setting, value)

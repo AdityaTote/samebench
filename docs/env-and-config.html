@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Samebench — Env &amp; Config Guide</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #171e26;
+      --surface-2: #1f2933;
+      --border: #2c3947;
+      --text: #e6edf3;
+      --muted: #9aa7b4;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --purple: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 15px;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: #0b0f14;
+      border: 1px solid #26323f;
+      padding: 1px 5px;
+      border-radius: 5px;
+      color: #dbeafe;
+    }
+    pre {
+      margin: 10px 0 0;
+      padding: 12px 14px;
+      background: #0b0f14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #dbeafe;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 780px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 20px 0 28px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .stat .label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .stat .value {
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .stat .sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    h2 {
+      font-size: 20px;
+      margin: 34px 0 10px;
+      letter-spacing: -0.01em;
+    }
+    h3 {
+      font-size: 16px;
+      margin: 0 0 6px;
+    }
+    p.lead {
+      color: var(--muted);
+      margin: 0 0 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .b-user { background: rgba(251, 191, 36, 0.16); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .b-auto { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+    .b-compose { background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35); }
+    .b-opt { background: rgba(167, 139, 250, 0.15); color: var(--purple); border: 1px solid rgba(167, 139, 250, 0.35); }
+    .b-toml { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+    .b-pub { background: rgba(251, 113, 133, 0.14); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.35); }
+
+    /* Precedence diagram */
+    .flow {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      gap: 10px;
+      align-items: stretch;
+      margin: 14px 0 8px;
+    }
+    .flow-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .flow-box .step {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .flow-box strong { display: block; margin: 2px 0 4px; font-size: 15px; }
+    .flow-box span { font-size: 13px; color: var(--muted); }
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      font-size: 20px;
+      font-weight: 700;
+    }
+    @media (max-width: 780px) {
+      .flow { grid-template-columns: 1fr; }
+      .flow-arrow { transform: rotate(90deg); height: 22px; }
+    }
+
+    /* Secret sharing map */
+    .map-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .node {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .node-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .node ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .node li { margin-bottom: 3px; }
+    .pair-callout {
+      margin-top: 12px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+    }
+
+    /* Filter bar */
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0 14px;
+      align-items: center;
+    }
+    .filter-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .filter-btn:hover { color: var(--text); border-color: #455669; }
+    .filter-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .search-input {
+      margin-left: auto;
+      background: #0b0f14;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      min-width: 210px;
+    }
+    .search-input:focus { outline: none; border-color: var(--accent); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    thead th {
+      text-align: left;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: #121820;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid #222c37;
+      vertical-align: top;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr.hidden { display: none; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .gotchas {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .gotcha {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--amber);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+    }
+    .gotcha strong { display: block; margin-bottom: 4px; }
+
+    .copy-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+    .copy-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Samebench — Env &amp; Config Guide</h1>
+      <p>How secrets (<code>env/.env.*</code>), service defaults (<code>config.toml</code> / Go config), Docker Compose overrides (<code>docker-compose.yml</code>), and frontend variables (<code>web/.env.local</code>) work together.</p>
+    </header>
+
+    <div class="summary-grid">
+      <div class="stat">
+        <div class="label">You must gather</div>
+        <div class="value" style="color:var(--amber)">2 API keys</div>
+        <div class="sub">Local E5 + Sarvam (Google OAuth is optional)</div>
+      </div>
+      <div class="stat">
+        <div class="label">Private env files</div>
+        <div class="value" style="color:var(--green)">4 files in <code>env/</code></div>
+        <div class="sub">Ignored by Git, mode <code>600</code>, generated by <code>docker/init-env.sh</code></div>
+      </div>
+      <div class="stat">
+        <div class="label">Shared between services</div>
+        <div class="value" style="color:var(--accent)">1 key pair</div>
+        <div class="sub">Ed25519 voice token key (Desk signs, Tutor verifies)</div>
+      </div>
+      <div class="stat">
+        <div class="label">Config files in Git</div>
+        <div class="value" style="color:#cbd5e1">3 TOML + 1 Go</div>
+        <div class="sub">Safe non-secret defaults committed in the repo</div>
+      </div>
+    </div>
+
+    <h2>1. The 3-layer override order</h2>
+    <p class="lead">Later layers override earlier layers. That lets you keep safe defaults in Git and secrets out of Git.</p>
+    <div class="flow">
+      <div class="flow-box">
+        <div class="step">Layer 1 · Committed in Git</div>
+        <strong>App defaults</strong>
+        <span><code>index/config/config.toml</code>, <code>tutor/config/config.toml</code>, <code>recall/config/config.toml</code> (Desk keeps defaults in <code>desk/internal/config/config.go</code>).</span>
+      </div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-box">
+        <div class="step">Layer 2 · Private (Git-ignored)</div>
+        <strong><code>env/.env.&lt;service&gt;</code></strong>
+        <span>All runtime env vars, URLs, ports, API keys, and generated secrets loaded via <code>env_file:</code> with <code>format: raw</code> (no quotes!).</span>
+      </div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-box">
+        <div class="step">Layer 3 · Infra only</div>
+        <strong><code>docker-compose.yml</code></strong>
+        <span>Starts Postgres, RabbitMQ, S3, migrations, and bucket setup. Does <strong>not</strong> override Desk, Index, Tutor, or Recall env vars.</span>
+      </div>
+    </div>
+    <p style="color:var(--muted); font-size:13px; margin:6px 0 0;">
+      Note: For <strong>Desk</strong> (running outside Docker), <code>config.go</code> reads <code>.env</code>; inside Docker, Compose passes env vars directly. The <strong>Next.js frontend</strong> is separate and reads <code>web/.env.local</code> (exposed in the browser bundle because of <code>NEXT_PUBLIC_</code>).
+    </p>
+
+    <h2>2. Who connects to what (and why each secret exists)</h2>
+    <p class="lead">The four backend services mostly coordinate through PostgreSQL, RabbitMQ, and S3—not by calling each other over HTTP.</p>
+    <div class="map-grid">
+      <div class="node">
+        <div class="node-title"><strong>Desk (Go · :8080)</strong><span class="badge b-compose">host net</span></div>
+        <ul>
+          <li><code>ACCESS_TOKEN_SECRET</code>: signs login JWTs <strong>and</strong> list pagination cursors (Desk only).</li>
+          <li><code>AVATAR_RECEIPT_SECRET</code>: signs/verifies avatar upload receipts so clients can't swap keys (Desk only).</li>
+          <li><code>VOICE_TOKEN_PRIVATE_KEY_B64</code>: signs short-lived voice join tokens when a learner clicks Join.</li>
+          <li><code>GOOGLE_CLIENT_ID/SECRET</code>: optional OAuth login/linking.</li>
+        </ul>
+      </div>
+      <div class="node">
+        <div class="node-title"><strong>Index (Python · :8081)</strong><span class="badge b-compose">bridge net</span></div>
+        <ul>
+          <li><code>INDEX_EMBEDDING_MODEL_PATH</code>: local E5 Base document encoder.</li>
+          <li><code>INDEX_PROBE_TOKENS</code>: protects <code>/ready</code> &amp; health checks (JSON array).</li>
+          <li><code>INDEX_METRICS_TOKENS</code>: protects <code>/metrics</code> (JSON array).</li>
+        </ul>
+      </div>
+      <div class="node">
+        <div class="node-title"><strong>Tutor (Python · :8092)</strong><span class="badge b-compose">host net</span></div>
+        <ul>
+          <li><code>VOICE_TOKEN_PUBLIC_KEY_B64</code>: verifies Desk's join token before opening a WebRTC call.</li>
+          <li><code>EMBEDDING_MODEL_PATH</code>: local E5 Base query encoder.</li>
+          <li><code>SARVAM_API_KEY</code>: speech-to-text, conversation LLM, and text-to-speech.</li>
+          <li><code>WORKER_PROBE_TOKEN</code> / <code>WORKER_METRICS_TOKEN</code>: protects ops endpoints.</li>
+        </ul>
+      </div>
+      <div class="node">
+        <div class="node-title"><strong>Recall (Python · :8091)</strong><span class="badge b-compose">bridge net</span></div>
+        <ul>
+          <li><code>LLM_API_KEY</code>: Sarvam key for generating study reports and teaching memory.</li>
+          <li><code>WORKER_PROBE_TOKEN</code> / <code>WORKER_METRICS_TOKEN</code>: protects ops endpoints.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="pair-callout">
+      <strong>Only cross-service secret pair:</strong> Desk's <code>VOICE_TOKEN_PRIVATE_KEY_B64</code> &harr; Tutor's <code>VOICE_TOKEN_PUBLIC_KEY_B64</code>.
+      The browser receives the signed token from Desk on Join and sends it straight to Tutor—so Tutor trusts Desk without needing a network call back to Desk.
+      <br /><strong>Must also stay aligned (non-secret):</strong> <code>EMBEDDING_PROFILE</code> (Desk <code>config.go</code> / Index <code>config.toml</code> / Tutor retrieval = <code>multilingual-e5-base:768:search:v1</code>) and <code>voice_signing_issuer</code> / <code>voice_signing_audience</code> (<code>samebench-desk</code> / <code>samebench-tutor</code>).
+    </div>
+
+    <h2>3. Every env variable in one table</h2>
+    <div class="filters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="user">You fill in</button>
+      <button class="filter-btn" data-filter="optional">Optional</button>
+      <button class="filter-btn" data-filter="auto">Auto-generated</button>
+      <button class="filter-btn" data-filter="compose">Auto-set by Compose</button>
+      <button class="filter-btn" data-filter="web">Frontend (public)</button>
+      <input id="env-search" class="search-input" type="search" placeholder="Filter by key or service..." />
+    </div>
+
+    <table id="env-table">
+      <thead>
+        <tr>
+          <th style="width:28%">Variable</th>
+          <th style="width:18%">Where</th>
+          <th style="width:14%">Source</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr data-cat="user">
+          <td><code>INDEX_EMBEDDING_MODEL_PATH</code></td>
+          <td><code>env/.env.index</code></td>
+          <td><span class="badge b-user">You fill in</span></td>
+          <td>Model directory for local 768-dimensional document embeddings.</td>
+        </tr>
+        <tr data-cat="user">
+          <td><code>EMBEDDING_MODEL_PATH</code></td>
+          <td><code>env/.env.tutor</code></td>
+          <td><span class="badge b-user">You fill in</span></td>
+          <td>Model directory for local query embeddings during calls.</td>
+        </tr>
+        <tr data-cat="user">
+          <td><code>SARVAM_API_KEY</code></td>
+          <td><code>env/.env.tutor</code></td>
+          <td><span class="badge b-user">You fill in</span></td>
+          <td>Sarvam API key for STT (<code>saaras:v4</code>), LLM (<code>sarvam-105b-conversations</code>), and TTS (<code>bulbul:v4-flash</code>).</td>
+        </tr>
+        <tr data-cat="user">
+          <td><code>LLM_API_KEY</code></td>
+          <td><code>env/.env.recall</code></td>
+          <td><span class="badge b-user">You fill in</span></td>
+          <td>Sarvam API key for study report synthesis and learning analysis (<code>sarvam-105b</code>). Can reuse Tutor's Sarvam key.</td>
+        </tr>
+        <tr data-cat="optional">
+          <td><code>GOOGLE_CLIENT_ID</code><br /><code>GOOGLE_CLIENT_SECRET</code></td>
+          <td><code>env/.env.desk</code></td>
+          <td><span class="badge b-opt">Optional</span></td>
+          <td>Google OAuth sign-in &amp; account linking. Register <code>http://localhost:3000/auth/google/callback</code> and <code>/settings/google/callback</code>.</td>
+        </tr>
+        <tr data-cat="auto">
+          <td><code>ACCESS_TOKEN_SECRET</code></td>
+          <td><code>env/.env.desk</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>32+ byte HS256 secret for Desk login JWTs (<code>access+jwt</code>) and pagination cursors (<code>CursorSecret</code>).</td>
+        </tr>
+        <tr data-cat="auto">
+          <td><code>AVATAR_RECEIPT_SECRET</code></td>
+          <td><code>env/.env.desk</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>32+ byte HMAC-SHA256 secret for signing/verifying avatar upload receipts.</td>
+        </tr>
+        <tr data-cat="auto">
+          <td><code>VOICE_TOKEN_PRIVATE_KEY_B64</code></td>
+          <td><code>env/.env.desk</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>Ed25519 private key (base64 PEM) Desk uses to sign <code>voice+jwt</code> join tokens.</td>
+        </tr>
+        <tr data-cat="auto">
+          <td><code>VOICE_TOKEN_PUBLIC_KEY_B64</code></td>
+          <td><code>env/.env.tutor</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>Matching Ed25519 public key (base64 raw 32 bytes) Tutor uses to verify Desk's join tokens.</td>
+        </tr>
+        <tr data-cat="auto">
+          <td><code>INDEX_PROBE_TOKENS</code><br /><code>INDEX_METRICS_TOKENS</code></td>
+          <td><code>env/.env.index</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>JSON arrays (e.g. <code>["hex"]</code>) guarding Index <code>/ready</code>, health, and <code>/metrics</code>.</td>
+        </tr>
+        <tr data-cat="auto">
+          <td><code>WORKER_PROBE_TOKEN</code><br /><code>WORKER_METRICS_TOKEN</code></td>
+          <td><code>env/.env.tutor</code><br /><code>env/.env.recall</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>Per-worker bearer tokens guarding Tutor and Recall <code>/ready</code> and <code>/metrics</code>.</td>
+        </tr>
+        <tr data-cat="compose">
+          <td><code>DATABASE_*</code> / <code>DATABASE_URL</code> / <code>INDEX_DATABASE_URL</code></td>
+          <td><code>env/.env.*</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>Postgres connection. Host-networked services (Desk, Tutor) use <code>127.0.0.1:55432</code>; bridge services (Index, Recall) use <code>postgres:5432</code>.</td>
+        </tr>
+        <tr data-cat="compose">
+          <td><code>RABBITMQ_URI</code> / <code>INDEX_RABBITMQ_URL</code></td>
+          <td><code>env/.env.*</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>RabbitMQ connection. Desk uses <code>127.0.0.1:55672</code>; Index &amp; Recall use <code>rabbitmq:5672</code>.</td>
+        </tr>
+        <tr data-cat="compose">
+          <td><code>AWS_*</code> / <code>INDEX_S3_*</code></td>
+          <td><code>env/.env.*</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>Versity S3 bucket <code>samebench-private</code> (path-style, <code>us-east-1</code>). Desk signs <code>http://localhost:59000</code> for the browser; workers use <code>http://s3:9000</code>.</td>
+        </tr>
+        <tr data-cat="compose">
+          <td><code>PORT</code>, <code>PROBE_PORT</code>, <code>OPS_PORT</code>, <code>CORS_ALLOWED_ORIGINS</code>, <code>TUTOR_SIGNALING_URL</code>, <code>GOOGLE_*_REDIRECT_URI</code></td>
+          <td><code>env/.env.*</code></td>
+          <td><span class="badge b-auto">init-env.sh</span></td>
+          <td>Local defaults: Desk <code>:8080</code>, Index <code>:8081</code>, Recall <code>:8091</code>, Tutor <code>:8092</code>, Web <code>http://localhost:3000</code>.</td>
+        </tr>
+        <tr data-cat="web">
+          <td><code>NEXT_PUBLIC_DESK_ORIGIN</code></td>
+          <td><code>web/.env.local</code></td>
+          <td><span class="badge b-pub">Public (Web)</span></td>
+          <td>Set to <code>http://localhost:8080</code>.</td>
+        </tr>
+        <tr data-cat="web">
+          <td><code>NEXT_PUBLIC_TUTOR_ORIGIN</code></td>
+          <td><code>web/.env.local</code></td>
+          <td><span class="badge b-pub">Public (Web)</span></td>
+          <td>Set to <code>http://localhost:8092</code> to enable voice calls. Empty keeps voice disabled.</td>
+        </tr>
+        <tr data-cat="web">
+          <td><code>NEXT_PUBLIC_GOOGLE_SIGN_IN</code></td>
+          <td><code>web/.env.local</code></td>
+          <td><span class="badge b-pub">Public (Web)</span></td>
+          <td><code>false</code> by default. Set <code>true</code> only when Google OAuth creds are configured in Desk.</td>
+        </tr>
+        <tr data-cat="web">
+          <td><code>NEXT_PUBLIC_SOURCE_LINKS</code><br /><code>NEXT_PUBLIC_SOURCE_YOUTUBE</code></td>
+          <td><code>web/.env.local</code></td>
+          <td><span class="badge b-pub">Public (Web)</span></td>
+          <td>Keep <code>false</code> with the base Index image (text/Markdown only). Enable only when Index has remote fetch/media extras.</td>
+        </tr>
+        <tr data-cat="web">
+          <td><code>NEXT_PUBLIC_TUTOR_STUN_URLS</code></td>
+          <td><code>web/.env.local</code></td>
+          <td><span class="badge b-pub">Public (Web)</span></td>
+          <td>Optional comma-separated STUN URLs (never put TURN credentials here).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>4. Copy-paste templates</h2>
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="t-index">env/.env.index</button>
+      <button class="tab-btn" data-tab="t-tutor">env/.env.tutor</button>
+      <button class="tab-btn" data-tab="t-recall">env/.env.recall</button>
+      <button class="tab-btn" data-tab="t-desk">env/.env.desk</button>
+      <button class="tab-btn" data-tab="t-web">web/.env.local</button>
+    </div>
+    <div class="card">
+      <div id="t-index" class="tab-panel active">
+        <div class="copy-row"><span><code>env/.env.index</code> — keep existing probe/metrics tokens, set local model path</span><button class="copy-btn" data-copy="c-index">Copy</button></div>
+        <pre id="c-index">INDEX_EMBEDDING_MODEL_PATH=/app/models/e5-base
+INDEX_PROBE_TOKENS=["keep-generated-value"]
+INDEX_METRICS_TOKENS=["keep-generated-value"]</pre>
+      </div>
+      <div id="t-tutor" class="tab-panel">
+        <div class="copy-row"><span><code>env/.env.tutor</code> — keep existing public key and worker tokens</span><button class="copy-btn" data-copy="c-tutor">Copy</button></div>
+        <pre id="c-tutor">VOICE_TOKEN_PUBLIC_KEY_B64=keep-generated-value
+EMBEDDING_MODEL_PATH=/app/models/e5-base
+SARVAM_API_KEY=your-sarvam-api-key
+WORKER_PROBE_TOKEN=keep-generated-value
+WORKER_METRICS_TOKEN=keep-generated-value</pre>
+      </div>
+      <div id="t-recall" class="tab-panel">
+        <div class="copy-row"><span><code>env/.env.recall</code> — keep existing worker tokens</span><button class="copy-btn" data-copy="c-recall">Copy</button></div>
+        <pre id="c-recall">LLM_API_KEY=your-sarvam-api-key
+WORKER_PROBE_TOKEN=keep-generated-value
+WORKER_METRICS_TOKEN=keep-generated-value</pre>
+      </div>
+      <div id="t-desk" class="tab-panel">
+        <div class="copy-row"><span><code>env/.env.desk</code> — keep existing generated secrets; Google is optional</span><button class="copy-btn" data-copy="c-desk">Copy</button></div>
+        <pre id="c-desk">ACCESS_TOKEN_SECRET=keep-generated-value
+AVATAR_RECEIPT_SECRET=keep-generated-value
+VOICE_TOKEN_PRIVATE_KEY_B64=keep-generated-value
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=</pre>
+      </div>
+      <div id="t-web" class="tab-panel">
+        <div class="copy-row"><span><code>web/.env.local</code> — create this file (never put API secrets here)</span><button class="copy-btn" data-copy="c-web">Copy</button></div>
+        <pre id="c-web">NEXT_PUBLIC_DESK_ORIGIN=http://localhost:8080
+NEXT_PUBLIC_TUTOR_ORIGIN=http://localhost:8092
+NEXT_PUBLIC_GOOGLE_SIGN_IN=false
+NEXT_PUBLIC_SOURCE_LINKS=false
+NEXT_PUBLIC_SOURCE_YOUTUBE=false
+NEXT_PUBLIC_TUTOR_STUN_URLS=</pre>
+      </div>
+    </div>
+
+    <h2>5. What lives in each service's config file</h2>
+    <p class="lead">These files are committed in Git and hold non-secret app defaults. You normally only edit them when changing models, limits, or feature flags.</p>
+    <div class="card">
+      <h3><span class="badge b-toml">TOML</span> <code>index/config/config.toml</code></h3>
+      <p style="margin:4px 0 8px; color:var(--muted); font-size:13.5px;">Overridden by <code>INDEX_*</code> environment variables.</p>
+      <ul style="margin:0; padding-left:18px; font-size:13.5px; color:var(--muted);">
+        <li><strong>Workers &amp; limits:</strong> <code>concurrency = 2</code>, <code>prefetch = 4</code>, <code>lease_seconds = 60</code>, <code>drain_seconds = 30</code>, <code>max_input_bytes = 52428800</code> (50 MB).</li>
+        <li><strong>Feature flags:</strong> <code>allow_remote = false</code>, <code>document_parsers = false</code>, <code>legacy_office = false</code> (matches the base Docker image).</li>
+        <li><strong>Shared embedding profile:</strong> <code>embedding_model = "multilingual-e5-base"</code>, <code>embedding_dimensions = 768</code>, <code>embedding_profile = "multilingual-e5-base:768:search:v1"</code>.</li>
+        <li><strong>Optional model paths:</strong> commented-out local paths for <code>semantic_model</code>, <code>speech_model</code>, <code>pdf_models</code>, <code>tessdata</code>, <code>browser_executable</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="badge b-toml">TOML</span> <code>tutor/config/config.toml</code></h3>
+      <p style="margin:4px 0 8px; color:var(--muted); font-size:13.5px;">Overridden by environment variables (like <code>CORS_ALLOWED_ORIGINS</code> in Compose).</p>
+      <ul style="margin:0; padding-left:18px; font-size:13.5px; color:var(--muted);">
+        <li><strong>WebRTC &amp; auth:</strong> <code>cors_allowed_origins = ["http://localhost:3000"]</code>, <code>ice_servers = []</code>, <code>voice_signing_issuer = "samebench-desk"</code>, <code>voice_signing_audience = "samebench-tutor"</code>.</li>
+        <li><strong>Call limits &amp; pools:</strong> <code>max_calls = 5</code>, <code>lease_seconds = 15</code>, <code>shutdown_drain_seconds = 20</code>, DB pool <code>1..10</code>, peer timeout <code>30s</code>.</li>
+        <li><strong>Speech &amp; turn models:</strong> <code>indic_smart_turn_model_path = "models/indic-smart-turn-base-int8.onnx"</code> (mounted read-only by Compose), <code>stt_model = "saaras:v4"</code>, <code>llm_model = "sarvam-105b-conversations"</code>, <code>tts_model = "bulbul:v4-flash"</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="badge b-toml">TOML</span> <code>recall/config/config.toml</code></h3>
+      <p style="margin:4px 0 8px; color:var(--muted); font-size:13.5px;">Overridden by environment variables.</p>
+      <ul style="margin:0; padding-left:18px; font-size:13.5px; color:var(--muted);">
+        <li><strong>Ops &amp; pools:</strong> <code>ops_port = 8091</code>, <code>shutdown_drain_seconds = 20.0</code>, DB pool <code>2..10</code>.</li>
+        <li><strong>Queues:</strong> exchanges <code>samebench.work</code> / <code>samebench.events</code>, queues <code>recall.sessions.v1</code> (routing <code>session.completed.v1</code>) and <code>recall.work.v1</code> (routing <code>recall.task.v1</code>), prefetch <code>8</code>.</li>
+        <li><strong>LLM inference:</strong> provider <code>sarvam</code>, base URL <code>https://api.sarvam.ai/v2</code>, header <code>api-subscription-key</code>, synthesis &amp; analysis models <code>sarvam-105b</code> (temperatures <code>0.4</code> / <code>0.6</code>, max output <code>4096</code> tokens, timeout <code>60s</code>).</li>
+        <li><strong>Retries &amp; leases:</strong> <code>job_lease_seconds = 90</code>, <code>job_max_attempts = 4</code>, exponential backoff <code>5s..300s</code>, <code>archive_max_bytes = 26214400</code> (25 MB).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="badge b-compose">Go</span> <code>desk/internal/config/config.go</code> &amp; <code>desk/.env.example</code></h3>
+      <p style="margin:4px 0 8px; color:var(--muted); font-size:13.5px;">Desk has no <code>config.toml</code>; it loads env vars via <code>koanf</code> and validates required secrets on startup.</p>
+      <ul style="margin:0; padding-left:18px; font-size:13.5px; color:var(--muted);">
+        <li>Enforces <code>ACCESS_TOKEN_SECRET</code> and <code>AVATAR_RECEIPT_SECRET</code> are each &ge; 32 bytes.</li>
+        <li>Reuses <code>ACCESS_TOKEN_SECRET</code> as <code>CursorSecret</code> for paginated list APIs.</li>
+        <li>Sets upload policies (50 MB source, 5 MB avatar), TTLs (24h access, 30d refresh, 60s voice grant), and <code>EMBEDDING_PROFILE</code>.</li>
+      </ul>
+    </div>
+
+    <h2>6. Gotchas to avoid</h2>
+    <div class="gotchas">
+      <div class="gotcha">
+        <strong>Do NOT wrap values in quotes in <code>env/.env.*</code></strong>
+        <code>docker-compose.yml</code> loads them with <code>format: raw</code>, so quotes become literal characters inside your API key.
+      </div>
+      <div class="gotcha">
+        <strong>Never put secrets in <code>web/.env.local</code></strong>
+        Anything prefixed with <code>NEXT_PUBLIC_</code> is shipped to the learner's browser.
+      </div>
+      <div class="gotcha">
+        <strong>Use <code>localhost</code> consistently</strong>
+        Open <code>http://localhost:3000</code> (not <code>127.0.0.1</code>) so cookies, CORS, and presigned S3 uploads match.
+      </div>
+      <div class="gotcha">
+        <strong>Port differences from <code>compose.yaml</code></strong>
+        <code>docker-compose.yml</code> uses <code>55432</code> (Postgres), <code>55672</code>/<code>55673</code> (RabbitMQ), and <code>59000</code> (S3) so it won't collide with bare infra on <code>5432</code>/<code>5672</code>/<code>9000</code>.
+      </div>
+    </div>
+
+    <h2>7. Run commands</h2>
+    <pre># 1. Backend (from repo root)
+docker compose -f docker-compose.yml up -d --build --wait --wait-timeout 120
+
+# 2. Frontend (separate terminal)
+cd web &amp;&amp; bun install --frozen-lockfile &amp;&amp; bun run dev
+
+# Open http://localhost:3000</pre>
+
+    <footer>
+      Generated from the current repository config: <code>docker-compose.yml</code>, <code>docker/init-env.sh</code>, <code>env/.env.*.example</code>, <code>index/config/config.toml</code>, <code>tutor/config/config.toml</code>, <code>recall/config/config.toml</code>, <code>desk/internal/config/config.go</code>, and <code>web/.env.example</code>. No real secret values are included.
+    </footer>
+  </div>
+
+  <script>
+    const filterButtons = document.querySelectorAll('.filter-btn');
+    const searchInput = document.getElementById('env-search');
+    const rows = document.querySelectorAll('#env-table tbody tr');
+    let currentFilter = 'all';
+
+    function applyFilters() {
+      const q = searchInput.value.trim().toLowerCase();
+      rows.forEach((row) => {
+        const cat = row.dataset.cat;
+        const matchCat = currentFilter === 'all' || cat === currentFilter;
+        const matchText = !q || row.textContent.toLowerCase().includes(q);
+        row.classList.toggle('hidden', !(matchCat && matchText));
+      });
+    }
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        filterButtons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        applyFilters();
+      });
+    });
+    searchInput.addEventListener('input', applyFilters);
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(target).classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const el = document.getElementById(btn.dataset.copy);
+        try {
+          await navigator.clipboard.writeText(el.textContent);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => (btn.textContent = prev), 1400);
+        } catch {
+          btn.textContent = 'Select & copy';
+        }
+      });
+    });
+  </script>
+</body>
+</html>

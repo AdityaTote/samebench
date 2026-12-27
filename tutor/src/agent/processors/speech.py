@@ -1,17 +1,43 @@
+import json
 import re
 
+import structlog
 from pipecat.frames.frames import (
     Frame,
+    STTUpdateSettingsFrame,
     TranscriptionFrame,
     TTSUpdateSettingsFrame,
     VADUserStartedSpeakingFrame,
+    VADUserStoppedSpeakingFrame,
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.services.sarvam.stt import SarvamRealtimeSTTService
 from pipecat.services.sarvam.tts import SarvamTTSService
 from pipecat.transcriptions.language import Language
 from pipecat.utils.text.base_text_aggregator import TextType
 
 from src.agent.session.service import Call
+
+logger = structlog.get_logger(__name__)
+
+_PACE_OFFSETS = {
+    "slow": -0.15,
+    "normal": 0.0,
+    "fast": 0.15,
+}
+
+
+def resolve_tts_pace(preferences: object, base_pace: float) -> float:
+    """Map learner pace preference onto Sarvam's [0.5, 2.0] TTS pace range."""
+    data = preferences
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except json.JSONDecodeError:
+            data = None
+    pace = data.get("pace") if isinstance(data, dict) else None
+    offset = _PACE_OFFSETS.get(pace.casefold(), 0.0) if isinstance(pace, str) else 0.0
+    return max(0.5, min(2.0, round(base_pace + offset, 2)))
 
 LANGUAGES = {
     "english": Language.EN_IN,
@@ -51,6 +77,18 @@ class LanguageManagement(FrameProcessor):
         await super().process_frame(frame, direction)
         if isinstance(frame, (VADUserStartedSpeakingFrame, TranscriptionFrame)):
             self.call.learner_started = True
+        if direction == FrameDirection.DOWNSTREAM:
+            if isinstance(frame, VADUserStartedSpeakingFrame):
+                logger.info(
+                    "vad_user_started_speaking",
+                    session_id=str(self.call.claim.session_id),
+                )
+            elif isinstance(frame, VADUserStoppedSpeakingFrame):
+                logger.info(
+                    "vad_user_stopped_speaking",
+                    session_id=str(self.call.claim.session_id),
+                    stop_secs=frame.stop_secs,
+                )
         if (
             isinstance(frame, TranscriptionFrame)
             and frame.finalized
@@ -66,6 +104,12 @@ class LanguageManagement(FrameProcessor):
                 selected = frame.language
             if selected is not None and selected != self.language:
                 self.language = selected
+                await self.push_frame(
+                    STTUpdateSettingsFrame(
+                        delta=SarvamRealtimeSTTService.Settings(language=selected)
+                    ),
+                    FrameDirection.UPSTREAM,
+                )
                 await self.push_frame(
                     TTSUpdateSettingsFrame(delta=SarvamTTSService.Settings(language=selected)),
                     direction,

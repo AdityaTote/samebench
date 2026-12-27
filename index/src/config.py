@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import (
@@ -11,7 +11,6 @@ from pydantic_settings import (
 
 CONFIG_FILE = Path(__file__).resolve().parents[1] / "config" / "config.toml"
 DEPLOYMENT_ONLY = {
-    "gemini_api_key",
     "probe_tokens",
     "database_url",
     "rabbitmq_url",
@@ -55,7 +54,6 @@ class Settings(BaseSettings):
     s3_endpoint: str | None = None
     s3_region: str
     s3_bucket: str = Field(min_length=1)
-    gemini_api_key: SecretStr
     probe_tokens: list[SecretStr]
     metrics_tokens: list[SecretStr]
     concurrency: int = Field(ge=1, le=16)
@@ -64,6 +62,10 @@ class Settings(BaseSettings):
     drain_seconds: int = Field(ge=1, le=300)
     max_input_bytes: int = Field(ge=8192, le=100 * 1024 * 1024)
     allow_remote: bool
+    allow_youtube: bool = False
+    youtube_languages: tuple[
+        Annotated[str, Field(pattern=r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")], ...
+    ] = Field(default=("en", "hi", "mr"), min_length=1, max_length=16)
     document_parsers: bool
     legacy_office: bool
     browser_executable: Path | None = None
@@ -71,7 +73,7 @@ class Settings(BaseSettings):
     pdf_models: Path | None = None
     tessdata: Path | None = None
     semantic_model: Path | None = None
-    embedding_model: Literal["gemini-embedding-2"]
+    embedding_model: Literal["multilingual-e5-base"]
     embedding_dimensions: int = Field(ge=768, le=768)
-    embedding_profile: Literal["gemini-embedding-2:768:search:v1"]
-    embedding_timeout_seconds: float = Field(gt=0)
+    embedding_profile: Literal["multilingual-e5-base:768:search:v1"]
+    embedding_model_path: Path

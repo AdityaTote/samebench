@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Samebench web
 
-## Getting Started
+The learner client uses Next.js App Router, Bun, Tailwind and Biome. Desk owns account, workspace, source and session state. The browser uploads directly to private object storage and establishes WebRTC directly with Tutor.
 
-First, run the development server:
+## Run locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```sh
+bun install --frozen-lockfile
+cp .env.example .env.local
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Set the public Desk origin to a running instance. Allow the web origin in Desk's credentialed CORS configuration. For cookie restoration, use the same site for web and Desk, HTTPS outside loopback, and Desk's Secure, HttpOnly refresh cookie. Production builds require `NEXT_PUBLIC_DESK_ORIGIN` at build time.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+To run Desk, Index, Tutor and Recall in Docker while keeping Next.js on the host, use the [backend Compose setup](../docs/backend-compose.md).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Uploads:** The browser must be able to reach the signed S3 URL on a separate origin. Allow the web origin, `PUT`, `Content-Type`, `x-amz-checksum-sha256` and `If-None-Match` in bucket CORS. Serve signed URLs directly. Paste and TXT/Markdown are available by default; only set the link or YouTube flags when the deployed Index supports that path.
+- **Voice:** Set `NEXT_PUBLIC_TUTOR_ORIGIN` to the exact origin of the signaling URL issued by Desk and allow the web origin in Tutor CORS. Optional public STUN URLs are comma-separated. Leave the Tutor origin empty for a deployment where voice is not enabled. Captions and playback progress are gated on verified playback correlation. Learners can open the transcript after closure and see the report as soon as Recall publishes it.
+- **Google:** Set `NEXT_PUBLIC_GOOGLE_SIGN_IN=true` for builds that enable Google. Configure Desk with the Google web client credentials and register the exact web URLs at `/auth/google/callback` and `/settings/google/callback` in both Google and Desk (`GOOGLE_REDIRECT_URI`, `GOOGLE_LINK_REDIRECT_URI`). Do not put the client secret in the web environment.
 
-## Learn More
+## Verify
 
-To learn more about Next.js, take a look at the following resources:
+```sh
+bun run lint
+bun run typecheck
+bun run test
+bun run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`bun run test:browser` runs the credential and workspace flow against an **isolated localhost deployment** specified by `SAMEBENCH_TEST_WEB`. Install Chromium with `bunx playwright install chromium` if needed. `SAMEBENCH_TEST_SCREENSHOTS` optionally names a local output directory. The tests create disposable accounts and data; never point the test instance at production.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`SAMEBENCH_TEST_PHASE=2` adds workspace and source writes, signed PUT, and worker publication. Use isolated PostgreSQL with the existing Samebench schema, RabbitMQ, Desk, S3 with bucket CORS, and Index. From `index/`, run `PYTHONPATH=. .venv/bin/python ../web/tests/fixtures/index_worker.py` with the usual local Index configuration and a dummy embedding key. The fixture returns deterministic vectors and rejects a known synthetic replacement.
 
-## Deploy on Vercel
+`SAMEBENCH_TEST_PHASE=3` also runs the browser WebRTC lifecycle. From `tutor/`, run `PYTHONPATH=. .venv/bin/python ../web/tests/fixtures/tutor_transport.py` with isolated Tutor configuration, the public key matching the local Desk signing key, and dummy speech/model keys. Point Desk to that Tutor and enable its origin in the web build. The fixture exercises real signaling, data-channel commands, media packets and session persistence without speech providers.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`SAMEBENCH_TEST_PHASE=4` additionally verifies the call-to-Recall handoff and Settings. Start the Tutor fixture with `SAMEBENCH_TEST_PHASE=4` so it records synthetic confirmed turns. From `recall/`, run `PYTHONPATH=. .venv/bin/python ../web/tests/fixtures/recall_worker.py` against the same isolated database, broker and bucket, with an isolated `LLM_API_KEY` value. Recall archives the turns and publishes a report with fixture synthesis; a synthetic learning-analysis failure exercises independent results. Configure Desk with dummy Google client credentials and the localhost callback URLs; enable Google in the web build. The browser intercepts the Google page to check cancellation without contacting Google. It also tests invalid callback state against Desk.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [frontend progress](../docs/frontend/PROGRESS.md) for the checks that ran and the remaining integration gates.

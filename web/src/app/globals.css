@@ -1,26 +1,240 @@
 @import "tailwindcss";
+@import "../styles/theme.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    min-height: 100dvh;
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3 {
+    color: var(--color-board);
+    font-family: var(--font-reading);
+    font-weight: 600;
+  }
+  h1 {
+    font-size: 2.125rem;
+    line-height: 1.29;
+  }
+  h2 {
+    font-size: 1.25rem;
+    line-height: 1.4;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  svg {
+    flex-shrink: 0;
+  }
+  a,
+  p,
+  h1,
+  h2,
+  h3,
+  strong {
+    overflow-wrap: anywhere;
+  }
+  @media (width < 768px) {
+    h1 {
+      font-size: 1.625rem;
+    }
+    h2 {
+      font-size: 1.1875rem;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .gate {
+    @apply mx-auto flex min-h-dvh max-w-lg flex-col items-start justify-center gap-4 px-5;
+  }
+  .button {
+    @apply inline-flex min-h-control items-center justify-center gap-2 rounded-control border border-transparent bg-board px-4 py-2 text-[.9375rem] leading-5 font-semibold text-surface;
+  }
+  .button:hover:not(:disabled) {
+    @apply bg-board-hover;
+  }
+  .button.secondary {
+    @apply border-rule bg-surface text-board;
+  }
+  .button.secondary:hover:not(:disabled),
+  .button.quiet:hover:not(:disabled) {
+    @apply bg-selected;
+  }
+  .button.quiet {
+    @apply bg-transparent text-board;
+  }
+  .button.lesson {
+    @apply bg-accent;
+  }
+  .button.lesson:hover:not(:disabled) {
+    @apply bg-accent-hover;
+  }
+  .button.danger {
+    @apply bg-danger;
+  }
+  .button.danger:hover:not(:disabled) {
+    @apply bg-danger brightness-90;
+  }
+  .button:disabled {
+    @apply border-rule bg-selected text-secondary;
+  }
+  .icon-button {
+    @apply inline-grid size-11 shrink-0 place-items-center rounded-control text-board hover:bg-selected;
+  }
+  .text-link {
+    @apply font-semibold text-accent hover:underline;
+  }
+  .eyebrow {
+    @apply text-xs font-bold tracking-[.12em] text-accent uppercase;
+  }
+  .muted {
+    @apply text-secondary;
+  }
+  .meta {
+    @apply text-sm text-secondary;
+  }
+  .error {
+    @apply text-sm text-danger;
+  }
+  .panel {
+    @apply rounded-panel border border-rule bg-surface;
+  }
+  .field {
+    @apply grid min-w-0 gap-2 text-sm font-semibold text-board;
+  }
+  .field :is(input, select, textarea) {
+    @apply min-h-12 w-full min-w-0 rounded-control border border-field bg-surface px-3 py-2 font-normal text-ink;
+  }
+  .field textarea {
+    @apply min-h-22 resize-y;
+  }
+  .field [aria-invalid="true"] {
+    @apply border-danger;
+  }
+  .form-stack {
+    @apply grid max-w-[688px] gap-5;
+  }
+  .page-stack {
+    @apply grid gap-6;
+  }
+  .row {
+    @apply flex min-h-[76px] items-center gap-3 px-4 py-3;
+  }
+  .row + .row {
+    @apply border-t border-rule;
+  }
+  .tile {
+    @apply grid size-[38px] shrink-0 place-items-center rounded-control bg-lesson text-board;
+  }
+  .tile.voice {
+    @apply bg-[#f5e6d8] text-accent;
+  }
+  .brand {
+    @apply inline-flex w-fit items-center gap-2 font-reading text-[23px] font-semibold text-board;
+  }
+  .auth-layout {
+    @apply grid min-h-dvh md:grid-cols-[minmax(0,4fr)_minmax(0,5fr)];
+  }
+  .auth-feature {
+    @apply hidden flex-col bg-lesson px-[clamp(32px,4.4vw,64px)] py-12 md:flex;
+  }
+  .auth-form-pane {
+    @apply flex flex-col items-center px-6 py-8 md:justify-center md:px-12;
+  }
+  .auth-form {
+    @apply grid w-full max-w-[436px] gap-5;
+  }
+  .setup-frame {
+    @apply mx-auto w-full max-w-[436px];
+  }
+  .shell {
+    @apply min-h-dvh;
+  }
+  .rail {
+    @apply fixed inset-y-0 left-0 z-20 hidden w-rail flex-col gap-5 overflow-auto border-r border-rule bg-rail p-[17px] lg:flex;
+  }
+  .rail-nav {
+    @apply grid gap-1;
+  }
+  .nav-item {
+    @apply flex min-h-11 min-w-0 items-center gap-3 rounded-control px-3 py-2 text-[.9375rem] hover:bg-selected;
+  }
+  .nav-item[aria-current] {
+    @apply bg-selected font-semibold text-board;
+  }
+  .shell-body {
+    @apply min-w-0 lg:ml-rail;
+  }
+  .shell.collapsed .rail {
+    display: none;
+  }
+  .shell.collapsed .shell-body {
+    margin-left: 0;
+  }
+  .topbar {
+    @apply flex min-h-[68px] items-center gap-3 border-b border-rule bg-surface px-4 lg:min-h-[78px] lg:px-7;
+  }
+  .main-content {
+    @apply mx-auto max-w-[1440px] px-5 py-7 lg:px-8 lg:py-9 xl:px-[58px];
+  }
+  .drawer {
+    @apply fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(330px,90vw)] max-w-none overflow-auto border-r border-rule bg-rail p-4 text-ink;
+  }
+  .dialog {
+    @apply fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg rounded-panel border border-rule bg-surface p-6 text-ink;
+  }
+  dialog::backdrop {
+    background: rgb(25 40 34 / 0.44);
+  }
+  .lesson-panel {
+    @apply grid gap-6 rounded-panel border border-[#d5dfd1] bg-lesson p-6 md:p-9;
+  }
+  .overview-grid {
+    @apply grid gap-6 min-[1280px]:grid-cols-2;
+  }
+  .dot-paper {
+    background-image: radial-gradient(#203f3733 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .lesson-markdown {
+    @apply min-w-0 space-y-4 font-reading leading-relaxed;
+  }
+  .lesson-markdown :is(ul, ol) {
+    @apply pl-6;
+  }
+  .lesson-markdown ul {
+    @apply list-disc;
+  }
+  .lesson-markdown ol {
+    @apply list-decimal;
+  }
+  .lesson-markdown pre {
+    @apply whitespace-pre-wrap rounded-control bg-rail p-3;
+  }
+  .lesson-markdown th,
+  .lesson-markdown td {
+    @apply border border-rule p-2 text-left;
+  }
+  .lesson-markdown table {
+    @apply block max-w-full overflow-x-auto;
+  }
+  .lesson-markdown blockquote {
+    @apply border-l-2 border-rule pl-4;
+  }
+}
+
+@media (width < 350px) {
+  .main-content {
+    padding-inline: 16px;
+  }
 }

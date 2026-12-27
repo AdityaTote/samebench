@@ -3,3 +3,6 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+
+# Provisioned extractor model and browser assets
+/models/

@@ -1,3 +1,4 @@
+import structlog
 from pipecat.frames.frames import (
     CancelFrame,
     EndFrame,
@@ -19,6 +20,7 @@ from prometheus_client import Histogram
 from src.agent.session.service import Call
 from src.config import Settings
 
+logger = structlog.get_logger(__name__)
 LATENCY = Histogram("samebench_tutor_provider_ttfb_seconds", "Provider first output latency")
 
 
@@ -85,4 +87,11 @@ class Metering(FrameProcessor):
                     )
                 elif isinstance(metric, TTFBMetricsData):
                     LATENCY.observe(metric.value)
+                    logger.info(
+                        "provider_ttfb",
+                        session_id=str(self.call.claim.session_id),
+                        processor=metric.processor,
+                        model=metric.model,
+                        ttfb_ms=round(metric.value * 1000, 1),
+                    )
         await self.push_frame(frame, direction)

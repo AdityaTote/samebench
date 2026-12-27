@@ -10,6 +10,10 @@ func ClassifySourceMIME(mimeType string) (contentType, ext string, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(mimeType)) {
 	case "application/pdf":
 		return "document", ".pdf", true
+	case "application/msword":
+		return "document", ".doc", true
+	case "application/vnd.ms-powerpoint":
+		return "document", ".ppt", true
 	case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
 		return "document", ".docx", true
 	case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
@@ -18,6 +22,10 @@ func ClassifySourceMIME(mimeType string) (contentType, ext string, ok bool) {
 		return "text", ".txt", true
 	case "text/markdown":
 		return "text", ".md", true
+	case "text/vtt":
+		return "text", ".vtt", true
+	case "application/x-subrip", "application/srt":
+		return "text", ".srt", true
 	case "image/png":
 		return "image", ".png", true
 	case "image/jpeg":

@@ -52,7 +52,7 @@ class Settings(CorsSettings):
     worker_probe_token: SecretStr = Field(min_length=1)
     worker_metrics_token: SecretStr = Field(min_length=1)
     sarvam_api_key: SecretStr = Field(min_length=1)
-    gemini_api_key: SecretStr = Field(min_length=1)
+    embedding_model_path: Path
 
     voice_signing_issuer: str
     voice_signing_audience: str
@@ -70,6 +70,8 @@ class Settings(CorsSettings):
     stt_model: str = Field(min_length=1)
     llm_model: str = Field(min_length=1)
     tts_model: str = Field(min_length=1)
+    tts_voice: str = Field(min_length=1)
+    tts_pace: float = Field(ge=0.5, le=2.0)
 
     @model_validator(mode="after")
     def validate_pool_bounds(self) -> "Settings":

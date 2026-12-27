@@ -179,7 +179,7 @@ index/
 3. **Index.** Run `normalize.py`, `chunk.py` and `embed.py` in order. Keep semantic splitting and recursive fallback together. Run expensive parsing and OCR outside the HTTP event loop.
 4. **Publish.** `indexing/repository.py` writes validated chunks only for the current authorized revision. Commit publication and job status on the same database connection before acknowledging success.
 
-Index document embeddings and Tutor query embeddings must use the same [retrieval profile](../samebench-index/processing.md). V1 uses Gemini Embedding 2 with 768 dimensions.
+Index document embeddings and Tutor query embeddings must use the same [retrieval profile](../samebench-index/processing.md). V1 uses local multilingual E5 Base with 768 dimensions.
 
 ## Recall
 

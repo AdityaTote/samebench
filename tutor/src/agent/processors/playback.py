@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Callable
 from uuid import uuid4
 
+import structlog
 from pipecat.frames.frames import (
     Frame,
     InterruptionFrame,
@@ -11,6 +12,8 @@ from pipecat.frames.frames import (
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from src.agent.session.service import Call
+
+logger = structlog.get_logger(__name__)
 
 
 class Playback(FrameProcessor):
@@ -34,6 +37,14 @@ class Playback(FrameProcessor):
             if direction == FrameDirection.DOWNSTREAM:
                 if isinstance(frame, (LLMFullResponseStartFrame, InterruptionFrame)):
                     if isinstance(frame, InterruptionFrame):
+                        logger.info(
+                            "interruption_frame",
+                            session_id=str(self.call.claim.session_id),
+                            response_id=self.response_id,
+                            pending_count=len(self.pending),
+                            confirmed_count=self.confirmed,
+                            had_confirmed_sequence=self.last_confirmed_sequence is not None,
+                        )
                         if self.last_confirmed_sequence is not None:
                             await self.call.repository.mark_interrupted(
                                 self.call.claim, self.last_confirmed_sequence
@@ -66,7 +77,39 @@ class Playback(FrameProcessor):
 
     async def progress(self, response_id: str, segment: int) -> None:
         async with self.lock:
-            if response_id != self.response_id or not self.confirmed < segment <= len(self.pending):
+            if response_id != self.response_id:
+                logger.info(
+                    "playback_progress_ignored",
+                    session_id=str(self.call.claim.session_id),
+                    reason="stale_response_id",
+                    response_id=response_id,
+                    active_response_id=self.response_id,
+                    segment=segment,
+                    pending_count=len(self.pending),
+                    confirmed_count=self.confirmed,
+                )
+                return
+            if segment <= self.confirmed:
+                logger.debug(
+                    "playback_progress_ignored",
+                    session_id=str(self.call.claim.session_id),
+                    reason="already_confirmed",
+                    response_id=response_id,
+                    segment=segment,
+                    pending_count=len(self.pending),
+                    confirmed_count=self.confirmed,
+                )
+                return
+            if segment > len(self.pending):
+                logger.info(
+                    "playback_progress_ignored",
+                    session_id=str(self.call.claim.session_id),
+                    reason="out_of_range",
+                    response_id=response_id,
+                    segment=segment,
+                    pending_count=len(self.pending),
+                    confirmed_count=self.confirmed,
+                )
                 return
             text = " ".join(self.pending[self.confirmed : segment]).strip()
             if text:
@@ -76,3 +119,10 @@ class Playback(FrameProcessor):
                 )
             if response_id == self.response_id:
                 self.confirmed = segment
+                logger.info(
+                    "playback_progress_confirmed",
+                    session_id=str(self.call.claim.session_id),
+                    response_id=response_id,
+                    segment=segment,
+                    has_text=bool(text),
+                )

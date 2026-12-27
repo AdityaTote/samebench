@@ -5,6 +5,7 @@ description = "Samebench live voice tutor."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "samebench-e5",
   "pipecat-ai[webrtc,sarvam,silero,openai]==1.19.0",
   "PyJWT[crypto]>=2.10",
   "asyncpg>=0.30.0",
@@ -16,6 +17,9 @@ dependencies = [
   "structlog>=24.4.0",
   "uvicorn>=0.34.0",
 ]
+
+[tool.uv.sources]
+samebench-e5 = { path = "../shared/e5" }
 
 [dependency-groups]
 dev = [

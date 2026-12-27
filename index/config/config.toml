@@ -8,14 +8,17 @@ drain_seconds = 30
 max_input_bytes = 52428800
 
 allow_remote = false
+# Enable only in a deployment with validated authorized caption access.
+allow_youtube = false
+youtube_languages = ["en", "hi", "mr"]
 document_parsers = false
 legacy_office = false
 
 # Shared retrieval profile, paired with Tutor and PostgreSQL vector(768).
-embedding_model = "gemini-embedding-2"
+embedding_model = "multilingual-e5-base"
 embedding_dimensions = 768
-embedding_profile = "gemini-embedding-2:768:search:v1"
-embedding_timeout_seconds = 25
+embedding_profile = "multilingual-e5-base:768:search:v1"
+embedding_model_path = "models/e5-base"
 
 # Optional local model and tool paths. Uncomment once provisioned.
 # semantic_model = "/path/to/e5-onnx"

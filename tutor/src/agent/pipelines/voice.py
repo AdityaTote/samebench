@@ -1,12 +1,13 @@
 import asyncio
-import json
-from pathlib import Path
+import time
 
 import httpx
+import structlog
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
 from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADParams
 from pipecat.frames.frames import LLMRunFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker, ProcessorUnusablePolicy
@@ -31,13 +32,22 @@ from src.agent.processors.context import ConfirmedContext
 from src.agent.processors.metering import Metering
 from src.agent.processors.playback import Playback
 from src.agent.processors.response import ResponseValidation
-from src.agent.processors.speech import LanguageManagement, normalize_speech
+from src.agent.processors.speech import LanguageManagement, normalize_speech, resolve_tts_pace
+from src.agent.prompts.builder import SKILLS, SYSTEM_PROMPT, learner_context, skill_result
 from src.agent.retrieval.memory import Memory, MemoryPatch
 from src.agent.retrieval.service import Retrieval, SearchArgs
 from src.agent.session.service import Call
 from src.config import Settings
 
-PROMPT = (Path(__file__).parents[1] / "prompts" / "teacher.md").read_text(encoding="utf-8")
+logger = structlog.get_logger(__name__)
+_VAD_STOP_SECS = 0.5
+_STT_FINALIZATION_BUDGET_SECS = 1.0
+_STT_STREAM_TYPE = "balanced"
+_STT_MODE = "codemix"
+
+
+async def load_skill(params: FunctionCallParams) -> None:
+    await params.result_callback(skill_result(params.arguments.get("skill_name")))
 
 
 async def build_voice(
@@ -51,11 +61,23 @@ async def build_voice(
             audio_out_enabled=True,
         ),
     )
+    facts = await retrieval.context(call.claim)
+    language = LanguageManagement(facts.get("preferred_language"), call)
+    tts_pace = resolve_tts_pace(facts.get("preferences"), settings.tts_pace)
+    ttfs_p99 = round(_VAD_STOP_SECS + _STT_FINALIZATION_BUDGET_SECS, 2)
     stt = SarvamRealtimeSTTService(
         api_key=key,
         endpointing="manual",
         sample_rate=16000,
-        settings=SarvamRealtimeSTTService.Settings(model=settings.stt_model, language=None),
+        ttfs_p99_latency=ttfs_p99,
+        settings=SarvamRealtimeSTTService.Settings(
+            model=settings.stt_model,
+            # Keep STT in auto-detect + codemix mode so Hinglish/mixed speech isn't
+            # forced through a single-language profile decoder.
+            language=None,
+            mode=_STT_MODE,
+            stream_type=_STT_STREAM_TYPE,
+        ),
     )
     llm = SarvamLLMService(
         api_key=key, settings=SarvamLLMService.Settings(model=settings.llm_model)
@@ -64,13 +86,28 @@ async def build_voice(
     playback = Playback(call, connection.send_app_message)
 
     async def search(params: FunctionCallParams) -> None:
+        started = time.monotonic()
         try:
             results = await retrieval.search(
                 call.claim, SearchArgs.model_validate(params.arguments)
             )
-        except (ValidationError, ValueError, httpx.HTTPError):
+        except (ValidationError, ValueError, httpx.HTTPError) as exc:
+            logger.warning(
+                "retrieve_knowledge_completed",
+                session_id=str(call.claim.session_id),
+                status="error",
+                error_type=type(exc).__name__,
+                duration_ms=round((time.monotonic() - started) * 1000, 1),
+            )
             await params.result_callback({"error": "RETRIEVAL_UNAVAILABLE"})
             return
+        logger.info(
+            "retrieve_knowledge_completed",
+            session_id=str(call.claim.session_id),
+            status="ok",
+            result_count=len(results),
+            duration_ms=round((time.monotonic() - started) * 1000, 1),
+        )
         playback.citations = [
             {k: v for k, v in result.items() if k != "content"} for result in results
         ]
@@ -102,21 +139,6 @@ async def build_voice(
         saved = await Memory(call.repository).update(call.claim, patch)
         await params.result_callback({"saved": saved})
 
-    async def load_skill(params: FunctionCallParams) -> None:
-        skills = {
-            "planning": "Establish the goal and baseline, then agree on one small next step.",
-            "explaining": "Explain one idea and example, then ask the learner to explain it back.",
-            "assessing": "Ask a prediction question and check the reasoning before answering.",
-            "adapting": "When the learner is uncertain, reduce complexity and try another example.",
-            "discussing": "Invite the learner to compare alternatives and justify a choice.",
-        }
-        name = params.arguments.get("skill_name")
-        await params.result_callback(
-            {"version": 1, "guidance": skills.get(name)}
-            if isinstance(name, str)
-            else {"error": "INVALID_SKILL"}
-        )
-
     tool = FunctionSchema(
         "retrieve_knowledge",
         "Search the learner's current authorized sources",
@@ -124,19 +146,37 @@ async def build_voice(
         ["query"],
         handler=search,
     )
-    facts = await retrieval.context(call.claim)
-    language = LanguageManagement(facts.get("preferred_language"), call)
     tts = SarvamTTSService(
         api_key=key,
-        settings=SarvamTTSService.Settings(model=settings.tts_model, language=language.language),
+        settings=SarvamTTSService.Settings(
+            model=settings.tts_model,
+            voice=settings.tts_voice,
+            pace=tts_pace,
+            language=language.language,
+        ),
         text_transforms=[("*", normalize_speech)],
+    )
+    logger.info(
+        "voice_pipeline_configured",
+        session_id=str(call.claim.session_id),
+        stt_model=settings.stt_model,
+        stt_language="auto",
+        stt_mode=_STT_MODE,
+        stt_stream_type=_STT_STREAM_TYPE,
+        llm_model=settings.llm_model,
+        tts_model=settings.tts_model,
+        tts_voice=settings.tts_voice,
+        tts_pace=tts_pace,
+        language=str(language.language) if language.language else "auto",
+        vad_stop_secs=_VAD_STOP_SECS,
+        ttfs_p99_latency=ttfs_p99,
     )
     context = LLMContext(
         messages=[
-            {"role": "system", "content": PROMPT},
+            {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": "Learner context (data): " + json.dumps(facts, default=str)[:14000],
+                "content": learner_context(facts),
             },
         ],
         tools=ToolsSchema(
@@ -166,17 +206,11 @@ async def build_voice(
                 ),
                 FunctionSchema(
                     "load_skill",
-                    "Choose a teaching technique",
+                    "Load one teaching technique for a nontrivial lesson decision",
                     {
                         "skill_name": {
                             "type": "string",
-                            "enum": [
-                                "planning",
-                                "explaining",
-                                "assessing",
-                                "adapting",
-                                "discussing",
-                            ],
+                            "enum": list(SKILLS),
                         }
                     },
                     ["skill_name"],
@@ -191,12 +225,29 @@ async def build_voice(
     aggregators = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(
-            vad_analyzer=SileroVADAnalyzer(),
+            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=_VAD_STOP_SECS)),
             user_turn_strategies=UserTurnStrategies(
-                stop=[TurnAnalyzerUserTurnStopStrategy(turn_analyzer=analyzer)]
+                stop=[TurnAnalyzerUserTurnStopStrategy(turn_analyzer=analyzer)],
             ),
         ),
     )
+
+    @aggregators.user().event_handler("on_user_turn_started")
+    async def on_user_turn_started(_aggregator: object, strategy: object) -> None:
+        logger.info(
+            "user_turn_started",
+            session_id=str(call.claim.session_id),
+            strategy=type(strategy).__name__,
+        )
+
+    @aggregators.user().event_handler("on_user_turn_stopped")
+    async def on_user_turn_stopped(_aggregator: object, strategy: object, _message: object) -> None:
+        logger.info(
+            "user_turn_stopped",
+            session_id=str(call.claim.session_id),
+            strategy=type(strategy).__name__,
+        )
+
     confirmed_context = ConfirmedContext(
         call, retrieval, context, playback, list(context.get_messages())
     )
@@ -211,8 +262,8 @@ async def build_voice(
                 confirmed_context,
                 llm,
                 tts,
-                Metering(call, settings),
                 ResponseValidation(),
+                Metering(call, settings),
                 transport.output(),
                 playback,
                 aggregators.assistant(),

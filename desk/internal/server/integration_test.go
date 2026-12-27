@@ -100,7 +100,7 @@ func TestDeskIntegration(t *testing.T) {
 		AvatarReadURLTTLSecs:       300,
 		PasteMaxChars:              100000,
 		PasteInlineMaxBytes:        8192,
-		EmbeddingProfile:           "gemini-embedding-2:768:search:v1",
+		EmbeddingProfile:           "multilingual-e5-base:768:search:v1",
 		VoiceSigningIssuer:         "samebench-desk",
 		VoiceSigningAudience:       "samebench-tutor",
 		TutorSignalingURL:          "http://localhost:8090/signaling",
@@ -550,7 +550,7 @@ func TestDeskIntegration(t *testing.T) {
 	_, err = db.Pool.Exec(ctx, `
 		WITH s AS (INSERT INTO sources (id, workspace_id, title, target_version) VALUES ($1, $2, 'WS2 doc', 1) RETURNING id),
 		v AS (INSERT INTO source_versions (workspace_id, source_id, version, input_kind, inline_text, status, ready_at, embedding_profile)
-		      VALUES ($2, $1, 1, 'paste', 'ready content', 'ready', now(), 'gemini-embedding-2:768:search:v1') RETURNING version)
+		      VALUES ($2, $1, 1, 'paste', 'ready content', 'ready', now(), 'multilingual-e5-base:768:search:v1') RETURNING version)
 		UPDATE sources SET active_version = 1 WHERE id = $1
 	`, ws2SrcID, ws2.WorkspaceID)
 	if err != nil {

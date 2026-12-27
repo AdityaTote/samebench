@@ -15,7 +15,7 @@ Desk validates initial metadata and limits. Index resolves the authorized revisi
 | PDF | Docling layout and native spans first. Apply OCR to scanned or broken regions. Use an enabled vision model for difficult handwriting and diagrams | Physical page, printed label, heading, table and region. Preserve coordinate units |
 | DOCX or PPTX | Parse document styles, paragraphs, tables, slide elements and notes. Convert legacy DOC or PPT in isolation with macros disabled | Verified paragraph or slide identity. Only supply page numbers for stable rendering |
 | Website or blog | Async HTTPX and Trafilatura, BeautifulSoup fallback. Use permitted browser rendering when scripts are necessary | Resolved address, snapshot, headings and code. Exclude navigation and banners |
-| YouTube or captions | Resolve video identity and authorized timestamped captions. Use speech recognition only when access permits it | Video ID, language, start, end and gaps |
+| YouTube or captions | Resolve video identity and authorized existing captions using a dedicated provider. Accept user-provided transcript text as fallback | Video ID, canonical URL, language, start, end, caption type and provider |
 | Image or screenshot | OCR visible text. Label any generated interpretation separately | Original image region and confidence limitations |
 | Audio | Transcribe bounded segments and reconcile overlaps | Time range, language and reliable speaker information |
 | Uploaded video | Align timed speech with selected slide or frame evidence | Timestamp ranges. Remove repeated static frames |
@@ -42,3 +42,9 @@ This abbreviated example uses short labels for IDs. The worker resolves actual U
 ```
 
 Preserve reading order, parent headings, method versions, skipped spans and reasons in the full manifest. Reject duplicate IDs, dangling references, invalid time ranges and mismatched identities. Unknown timing is different from zero. Keep large artifacts private and forward references to [the next pipeline](processing.md).
+
+## YouTube caption snapshots
+
+YouTube link acquisition has its own disabled-by-default `INDEX_ALLOW_YOUTUBE` setting. When enabled, the learner-submitted URL supplies the video ID to the caption provider. Generic URL acquisition continues to reject YouTube hosts. The candidate `youtube-transcript-api` adapter accesses only existing captions in permitted scenarios and must remain disabled until authorization and deployment reliability are verified. No automatic media acquisition or transcription is part of this route.
+
+Pin the validated extraction snapshot before chunking. Each caption block has `method: "caption"` and a location with `video_id`, `url` (canonical watch URL), `language`, `caption_type` (manual or auto-generated), `provider`, `start_seconds` and `end_seconds`. The frozen manifest retains those locations and published chunk locations also carry `start_ms` and `end_ms`. Retrying a frozen snapshot does not call the provider again. Permanently unavailable, unsupported or restricted captions require an authorized transcript upload or paste; transient provider errors follow the existing bounded retry budget.

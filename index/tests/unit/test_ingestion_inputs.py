@@ -1,14 +1,15 @@
-import json
+import math
+from pathlib import Path
 
-import httpx
 import pytest
+from samebench_e5 import E5
 from yarl import URL
 
 from src.worker.error import IngestionError
 from src.worker.extraction.text import extract_text
 from src.worker.extraction.web import check_url
-from src.worker.indexing.chunk import format_passage, semantic_boundaries, split
-from src.worker.indexing.embed import Gemini, validate_vector
+from src.worker.indexing.chunk import semantic_boundaries, split
+from src.worker.indexing.embed import validate_vector
 
 
 def test_text_preserves_structure_and_positions() -> None:
@@ -59,18 +60,22 @@ def test_semantic_shift_and_recursive_fallback() -> None:
     ]
 
 
-async def test_gemini_shapes_one_document_embedding() -> None:
-    text = format_passage("", "A bounded cache.")
-
-    def reply(request: httpx.Request) -> httpx.Response:
-        assert request.headers["x-goog-api-key"] == "unit-fixture"
-        assert request.url.path.endswith("gemini-embedding-2:embedContent")
-        assert json.loads(request.content) == {
-            "model": "models/gemini-embedding-2",
-            "content": {"parts": [{"text": "title: none | text: A bounded cache."}]},
-            "outputDimensionality": 768,
-        }
-        return httpx.Response(200, json={"embedding": {"values": [1.0] * 768}})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
-        assert len(await Gemini(client, "unit-fixture").embed(text)) == 768
+async def test_local_e5_retrieval_pair() -> None:
+    directory = Path("models/e5-base")
+    if not (directory / "model.onnx").is_file():
+        pytest.skip("Pinned E5 Base model is not provisioned")
+    model = E5(directory)
+    query = await model.query("चक्रवृद्धि ब्याज क्या है?")
+    relevant = await model.passage(
+        "title: Finance | text: Compound interest is interest on interest."
+    )
+    unrelated = await model.passage(
+        "title: Astronomy | text: Stars emit light through nuclear fusion."
+    )
+    assert all(
+        len(vector) == 768 and math.isclose(math.hypot(*vector), 1.0, abs_tol=1e-6)
+        for vector in (query, relevant, unrelated)
+    )
+    assert sum(a * b for a, b in zip(query, relevant, strict=True)) > sum(
+        a * b for a, b in zip(query, unrelated, strict=True)
+    )

@@ -26,7 +26,6 @@ def test_application_config_file_and_env_precedence(
         "VOICE_TOKEN_PUBLIC_KEY_B64": "fixture",
         "WORKER_PROBE_TOKEN": "probe",
         "WORKER_METRICS_TOKEN": "metrics",
-        "GEMINI_API_KEY": "fixture",
         "INDIC_SMART_TURN_MODEL_PATH": str(model),
     }
     for name, value in credentials.items():
@@ -40,7 +39,14 @@ def test_application_config_file_and_env_precedence(
     settings = Settings()  # pyright: ignore[reportCallIssue]
     assert settings.max_calls == 8
     assert settings.stt_model == "saaras:v4"
+    assert settings.tts_voice == "kalpit_en_edtech"
+    assert settings.tts_pace == 1.05
     assert settings.sarvam_api_key.get_secret_value() == "fixture"
+
+    monkeypatch.setenv("TTS_PACE", "2.5")
+    with pytest.raises(ValidationError, match="tts_pace"):
+        Settings()  # pyright: ignore[reportCallIssue]
+    monkeypatch.delenv("TTS_PACE", raising=False)
 
     monkeypatch.setenv("MAX_CALLS", "9")
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", '["https://example.test"]')

@@ -114,7 +114,7 @@ A source belongs to a **workspace**. A call ID is unnecessary, even for a file a
 
 **1. Reserve an upload.** Call `POST /api/v1/workspaces/{workspace_id}/sources/uploads` with the request below. Compute the checksum as Base64 of the raw SHA-256 digest. The filename is a label. Desk assigns the private key and stores it on the pending version. The browser uses the signed URL as supplied. It never needs to parse, store or return the key.
 
-Desk stores the expected metadata and creates the source and version together. There is no ingestion job at this stage.
+Desk stores the expected metadata and creates the source and version together. There is no ingestion job at this stage. Supported upload types include PDF, DOC/DOCX, PPT/PPTX, TXT/Markdown, WebVTT/SRT captions, PNG/JPEG/WebP, MP3/WAV/M4A, and MP4/WebM, subject to the deployment MIME allowlist and configured size limit. Office, PDF, image and media extraction require the corresponding Index processors.
 
 ```json
 {

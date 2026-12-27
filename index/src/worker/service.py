@@ -9,8 +9,9 @@ from src.config import Settings
 from src.core.storage import Storage
 from src.worker.error import IngestionError, LostLease
 from src.worker.extraction.render import render_snapshot
-from src.worker.extraction.router import extract
+from src.worker.extraction.router import acquire_youtube, extract, is_youtube_url
 from src.worker.extraction.web import SnapshotMetadata, download
+from src.worker.extraction.youtube import canonical_url, video_id
 from src.worker.indexing.chunk import (
     Manifest,
     SentenceDistances,
@@ -48,6 +49,9 @@ class Ingestion:
         revision = claim.revision
         limit = self.config.max_input_bytes
         if revision.input_kind == "url":
+            youtube = is_youtube_url(revision.original_url)
+            identifier = video_id(revision.original_url or "") if youtube else None
+            expected_youtube_url = canonical_url(identifier) if identifier else None
             if revision.snapshot_ref:
                 snapshot_ref = revision.snapshot_ref
                 raw = await self.storage.read_artifact(
@@ -65,11 +69,21 @@ class Ingestion:
                         "INVALID_SNAPSHOT", "The stored source snapshot is invalid."
                     ) from exc
             else:
-                if not self.config.allow_remote or not revision.original_url:
+                if not revision.original_url or not (
+                    self.config.allow_youtube if youtube else self.config.allow_remote
+                ):
                     raise IngestionError(
-                        "REMOTE_DISABLED", "Remote source acquisition is disabled."
+                        "YOUTUBE_ACCESS_REQUIRED" if youtube else "REMOTE_DISABLED",
+                        "Authorized caption access is disabled. Upload a transcript."
+                        if youtube
+                        else "Remote source acquisition is disabled.",
                     )
-                resolved, content = await download(revision.original_url, limit)
+                if youtube:
+                    resolved, content = await acquire_youtube(
+                        revision.original_url, self.config.youtube_languages, limit
+                    )
+                else:
+                    resolved, content = await download(revision.original_url, limit)
                 if (
                     self.config.browser_executable
                     and self.config.document_parsers
@@ -86,6 +100,10 @@ class Ingestion:
                 raw = resolved.model_dump_json().encode() + b"\n" + content
                 snapshot_ref = await self.storage.put_artifact(claim.artifact_key("snapshot"), raw)
                 await self.publication.pin(claim, "snapshot", snapshot_ref, len(raw))
+            if expected_youtube_url is not None and resolved.url != expected_youtube_url:
+                raise IngestionError(
+                    "INVALID_SNAPSHOT", "The transcript snapshot does not match the video."
+                )
             return content, resolved.mime_type, resolved.url, snapshot_ref
 
         if revision.inline_text is not None:
@@ -120,7 +138,8 @@ class Ingestion:
                     "INVALID_MANIFEST", "The stored source manifest is invalid."
                 ) from exc
             if (
-                manifest.workspace_id != claim.event.workspace_id
+                manifest.profile != PROFILE
+                or manifest.workspace_id != claim.event.workspace_id
                 or manifest.source_version_id != revision.id
                 or manifest.source_id != claim.event.source_id
                 or manifest.revision != claim.event.version
@@ -145,6 +164,7 @@ class Ingestion:
             tessdata=self.config.tessdata,
             legacy_office=self.config.legacy_office,
             speech_model=self.config.speech_model,
+            youtube=revision.input_kind == "url" and is_youtube_url(revision.original_url),
         )
         await self.repository.record_extraction(claim, extraction)
         if extraction.coverage != "complete":

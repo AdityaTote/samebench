@@ -17,7 +17,7 @@ S1, V101 and J1 stand for different UUIDs. The retry line shows the same job aft
 
 ## 2. Register the input
 
-After authorization, Desk creates the source and version in one transaction. For example, use `$1` for the authorized workspace, `$2` for a new source UUID, `$3` for a private upload key and `$4` for the configured retrieval profile `gemini-embedding-2:768:search:v1`. This single statement inserts both records. In a two-statement implementation hold the transaction open until both writes succeed.
+After authorization, Desk creates the source and version in one transaction. For example, use `$1` for the authorized workspace, `$2` for a new source UUID, `$3` for a private upload key and `$4` for the configured retrieval profile `multilingual-e5-base:768:search:v1`. This single statement inserts both records. In a two-statement implementation hold the transaction open until both writes succeed.
 
 ```sql
 WITH new_source AS (

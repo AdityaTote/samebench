@@ -10,6 +10,27 @@ from src.worker.error import IngestionError
 from src.worker.extraction.schema import Extraction
 from src.worker.extraction.text import extract_text
 from src.worker.extraction.web import SnapshotMetadata
+from src.worker.extraction.youtube import (
+    MIME,
+    acquire_transcript,
+    extract_snapshot,
+    is_youtube_host,
+)
+
+
+def is_youtube_url(address: str | None) -> bool:
+    try:
+        return bool(address and is_youtube_host(URL(address).host))
+    except ValueError:
+        return False
+
+
+async def acquire_youtube(
+    address: str, languages: tuple[str, ...], limit: int
+) -> tuple[SnapshotMetadata, bytes]:
+    url, content = await acquire_transcript(address, languages, limit)
+    return SnapshotMetadata(url=url, mime_type=MIME), content
+
 
 MAX_PARSER_OUTPUT = 8 * 1024 * 1024
 OLE_HEADER = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -38,7 +59,10 @@ async def extract(
     tessdata: Path | None,
     legacy_office: bool = False,
     speech_model: Path | None = None,
+    youtube: bool = False,
 ) -> Extraction:
+    if youtube:
+        return extract_snapshot(content, url)
     mime = mime.split(";", 1)[0].strip().lower()
     suffix = Path(filename or (URL(url).path if url else "")).suffix.lower()
     head = content[:1024]
@@ -139,7 +163,18 @@ def sandbox_command(
         "OMP_THREAD_LIMIT",
         "1",
     ]
-    for path in ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc/ld.so.cache"):
+    # Debian resolves native library alternatives and Office/font registries through /etc.
+    for path in (
+        "/usr",
+        "/lib",
+        "/lib64",
+        "/bin",
+        "/sbin",
+        "/etc/ld.so.cache",
+        "/etc/alternatives",
+        "/etc/fonts",
+        "/etc/libreoffice",
+    ):
         if Path(path).exists():
             command.extend(("--ro-bind", path, path))
     for path in {sys.base_prefix, sys.prefix}:
@@ -243,7 +278,10 @@ async def check_parser(
         return False
     try:
         return (
-            await asyncio.wait_for(process.wait(), timeout=20 if pdf_models or browser else 10) == 0
+            await asyncio.wait_for(
+                process.wait(), timeout=60 if pdf_models else 20 if browser else 10
+            )
+            == 0
         )
     except TimeoutError:
         return False

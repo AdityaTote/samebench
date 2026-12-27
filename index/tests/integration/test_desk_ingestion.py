@@ -3,17 +3,24 @@ import base64
 import hashlib
 import os
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import cast
 from uuid import UUID, uuid4
 
 import aio_pika
 import httpx
 import pytest
+from youtube_transcript_api import (
+    FetchedTranscript,
+    FetchedTranscriptSnippet,
+    RequestBlocked,
+    YouTubeTranscriptApi,
+)
 
 from src.api.lifespan import lifespan
 from src.main import app
 from src.worker.error import IngestionError, InvalidDelivery
-from src.worker.indexing.embed import Gemini
+from src.worker.indexing.embed import LocalEmbedding
 from src.worker.main import Worker
 from src.worker.schema import PROFILE, QUEUE, ROUTE, WORK, IngestionEvent
 
@@ -48,13 +55,37 @@ async def signup(desk: httpx.AsyncClient) -> dict[str, str]:
 
 async def test_desk_to_search_and_failed_replacement(monkeypatch: pytest.MonkeyPatch) -> None:
     token_calls: list[str] = []
+    caption_calls: list[str] = []
+
+    def fixture_caption(
+        _api: YouTubeTranscriptApi, video_id: str, languages: tuple[str, ...]
+    ) -> FetchedTranscript:
+        caption_calls.append(video_id)
+        assert "en" in languages
+        if video_id == "YTfixture02":
+            raise RequestBlocked(video_id)
+        return FetchedTranscript(
+            [FetchedTranscriptSnippet("caption fixture retry", 1.125, 2.5)],
+            video_id,
+            "English",
+            "en",
+            True,
+        )
+
     checkpoint_reached = asyncio.Event()
     resume = asyncio.Event()
     deletion_ready = asyncio.Event()
     deleted = asyncio.Event()
 
-    async def fixture_embedding(_gemini: Gemini, text: str) -> list[float]:
+    async def fixture_embedding(_embedding: LocalEmbedding, text: str) -> list[float]:
         token_calls.append(text)
+        if (
+            "caption fixture retry" in text
+            and sum("caption fixture retry" in call for call in token_calls) == 1
+        ):
+            raise IngestionError(
+                "FIXTURE_TRANSIENT", "Synthetic embedding timeout.", retryable=True
+            )
         if "permanent fixture error" in text:
             raise IngestionError("FIXTURE_FAILURE", "Synthetic provider failure.")
         if "held after checkpoint" in text and not resume.is_set():
@@ -70,8 +101,14 @@ async def test_desk_to_search_and_failed_replacement(monkeypatch: pytest.MonkeyP
             raise IngestionError("FIXTURE_TRANSIENT", "Synthetic provider timeout.", retryable=True)
         return [1.0] + [0.0] * 767
 
-    monkeypatch.setattr(Gemini, "embed", fixture_embedding)
-    monkeypatch.setenv("INDEX_GEMINI_API_KEY", "no-network-fixture")
+    def fixture_init(_self: LocalEmbedding, _directory: Path) -> None:
+        pass
+
+    monkeypatch.setattr(LocalEmbedding, "__init__", fixture_init)
+    monkeypatch.setattr(LocalEmbedding, "embed", fixture_embedding)
+    monkeypatch.setattr(YouTubeTranscriptApi, "fetch", fixture_caption)
+    monkeypatch.setenv("INDEX_ALLOW_YOUTUBE", "true")
+    monkeypatch.setenv("INDEX_ALLOW_REMOTE", "false")
     monkeypatch.setenv("INDEX_PROBE_TOKENS", '["index-probe-fixture"]')
     monkeypatch.setenv("INDEX_METRICS_TOKENS", '["index-metrics-fixture"]')
     monkeypatch.setenv("INDEX_DOCUMENT_PARSERS", "false")
@@ -333,3 +370,64 @@ async def test_desk_to_search_and_failed_replacement(monkeypatch: pytest.MonkeyP
             )
             == 0
         )
+
+        youtube = data(
+            await desk.post(
+                sources_url,
+                json={
+                    "input_kind": "url",
+                    "url": "https://youtu.be/YTfixture01",
+                    "title": "Captions",
+                },
+                headers={**auth, "Idempotency-Key": str(uuid4())},
+            ),
+            202,
+        )
+        youtube_source = UUID(str(youtube["source_id"]))
+        assert (await catalog(youtube_source, "ready"))["latest_is_searchable"] is True
+        assert caption_calls == ["YTfixture01"]
+        row = await pool.fetchrow(
+            """SELECT content, locations->0->>'video_id' AS video,
+                      locations->0->>'url' AS url, locations->0->>'language' AS language,
+                      locations->0->>'caption_type' AS caption_type, locations->0->>'provider' AS provider,
+                      locations->0->>'start_ms' AS start_ms, locations->0->>'end_ms' AS end_ms
+               FROM visible_chunks WHERE source_id=$1 AND workspace_id=$2""",
+            youtube_source,
+            workspace,
+        )
+        assert row and dict(row) == {
+            "content": "caption fixture retry",
+            "video": "YTfixture01",
+            "url": "https://www.youtube.com/watch?v=YTfixture01",
+            "language": "en",
+            "caption_type": "auto-generated",
+            "provider": "youtube-transcript-api",
+            "start_ms": "1125",
+            "end_ms": "3625",
+        }
+        assert (
+            await pool.fetchval(
+                "SELECT attempt FROM ingestion_jobs WHERE id=$1", UUID(str(youtube["job_id"]))
+            )
+            == 2
+        )
+        blocked = data(
+            await desk.post(
+                f"/api/v1/sources/{youtube_source}/versions",
+                json={"input_kind": "url", "url": "https://youtu.be/YTfixture02"},
+                headers={**auth, "Idempotency-Key": str(uuid4())},
+            ),
+            202,
+        )
+        failed_caption = await catalog(youtube_source, "failed")
+        assert failed_caption["active_version"] == 1
+        assert failed_caption["is_searchable"] is True
+        assert caption_calls == ["YTfixture01", "YTfixture02"]
+        failed_job = await pool.fetchrow(
+            "SELECT attempt, error_code FROM ingestion_jobs WHERE id=$1",
+            UUID(str(blocked["job_id"])),
+        )
+        assert failed_job and dict(failed_job) == {
+            "attempt": 1,
+            "error_code": "YOUTUBE_ACCESS_REQUIRED",
+        }
