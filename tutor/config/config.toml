@@ -1,0 +1,22 @@
+# Application settings. Deployment credentials belong in .env or the environment.
+cors_allowed_origins = ["http://localhost:3000"]
+ice_servers = []
+
+voice_signing_issuer = "samebench-desk"
+voice_signing_audience = "samebench-tutor"
+
+max_calls = 5
+lease_seconds = 15
+shutdown_drain_seconds = 20
+
+database_min_pool_size = 1
+database_max_pool_size = 10
+database_command_timeout_seconds = 5
+http_timeout_seconds = 25
+recovery_interval_seconds = 2
+peer_connection_timeout_seconds = 30
+
+indic_smart_turn_model_path = "models/indic-smart-turn-base-int8.onnx"
+stt_model = "saaras:v4"
+llm_model = "sarvam-105b-conversations"
+tts_model = "bulbul:v4-flash"
