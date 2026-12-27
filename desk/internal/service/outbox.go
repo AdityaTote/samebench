@@ -136,7 +136,7 @@ func (r *OutboxRelay) DispatchOnce(ctx context.Context) (int, error) {
 			MessageID:     row.ID.String(),
 			CorrelationID: row.CorrelationID.String(),
 			Body:          row.Payload,
-			Mandatory:     row.ExchangeName == r.workExchange,
+			Mandatory:     row.ExchangeName == r.workExchange || row.RoutingKey == "session.completed.v1",
 		})
 		cancel()
 
