@@ -1,0 +1,3 @@
+# Samebench local Codex configuration (trusted project).
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"

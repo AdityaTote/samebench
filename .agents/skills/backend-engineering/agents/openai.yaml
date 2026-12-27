@@ -1,0 +1,4 @@
+interface:
+  display_name: "Backend Engineering"
+  short_description: "Build, debug and review Go and Python backends"
+  default_prompt: "Use $backend-engineering to implement the change and verify the production path."

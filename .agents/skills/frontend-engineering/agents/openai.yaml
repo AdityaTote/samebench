@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frontend Engineering"
+  short_description: "Build, debug and review React and Next.js frontends"
+  default_prompt: "Use $frontend-engineering to implement the feature and verify the user workflow."
