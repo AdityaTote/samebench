@@ -143,9 +143,10 @@ index/
 │   │   └── pool.py
 │   └── worker/
 │       ├── main.py
-│       ├── consumer.py
+│       ├── handler.py
 │       ├── service.py
 │       ├── repository.py
+│       ├── utils.py
 │       ├── schema.py
 │       ├── error.py
 │       ├── extraction/
@@ -165,13 +166,15 @@ index/
 │   ├── integration/
 │   └── unit/
 ├── README.md
+├── config/
+│   └── config.toml
 ├── pyproject.toml
 ├── uv.lock
 ├── .env.example
 └── .gitignore
 ```
 
-1. **Receive.** `worker/consumer.py` validates the delivery. `worker/service.py` resolves the authorized source revision and claims the job through `worker/repository.py`.
+1. **Receive.** `worker/main.py` supervises intake. `worker/handler.py` validates the delivery and uses `worker/repository.py` to claim the authorized revision. It hands the claim to `worker/service.py` and acknowledges the delivery after durable disposition.
 2. **Extract.** `extraction/router.py` selects an extractor. Preserve source, revision, section and available page or time offsets in `extraction/schema.py`. Route pasted text and Markdown through the text path and uploaded video through timed media processing. Add dedicated `text.py` or `video.py` modules when those paths need independent logic.
 3. **Index.** Run `normalize.py`, `chunk.py` and `embed.py` in order. Keep semantic splitting and recursive fallback together. Run expensive parsing and OCR outside the HTTP event loop.
 4. **Publish.** `indexing/repository.py` writes validated chunks only for the current authorized revision. Commit publication and job status on the same database connection before acknowledging success.
@@ -230,6 +233,8 @@ recall/
 │   ├── integration/
 │   └── unit/
 ├── README.md
+├── config/
+│   └── config.toml
 ├── pyproject.toml
 ├── uv.lock
 ├── .env.example
@@ -312,6 +317,8 @@ tutor/
 │   ├── integration/
 │   └── unit/
 ├── README.md
+├── config/
+│   └── config.toml
 ├── pyproject.toml
 ├── uv.lock
 ├── .env.example

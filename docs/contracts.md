@@ -28,7 +28,7 @@ Use durable queues and exchanges, persistent messages and the outbox UUID as AMQ
 ## Commit, publish and acknowledge
 
 1. **Commit.** Write the business change and an outbox record together. A business key deduplicates repeated scheduling of the same outcome.
-2. **Publish.** A relay claims due rows. Check routing and broker confirmation before setting `published_at`. For mandatory routes, an unroutable message remains outstanding. Optional ready notifications can have no subscribers.
+2. **Publish.** A relay claims due rows. Check routing and broker confirmation before setting `published_at`. For mandatory routes, including `session.completed.v1`, an unroutable message remains outstanding. Optional ready notifications can have no subscribers.
 3. **Validate.** Resolve the current owner, aggregate, revision, job and expected attempt from PostgreSQL. Commit [safe incident details](database/tables/worker_failures.md) for an unassignable delivery before ACK. Acknowledge a stale duplicate after verifying durable state.
 4. **Claim.** Assign an owner and expiry and increment the lease generation. Renew it while working. Release database connections during downloads, OCR and model requests.
 5. **Finish.** Recheck eligibility, owner, attempt, running state, generation and expiry inside the result transaction. Commit the output with job completion before ACK. A replaced worker cannot publish.

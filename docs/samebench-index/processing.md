@@ -45,7 +45,7 @@ Freeze the expected IDs, order, locations, profile and fingerprints before embed
 
 ## 4. Embed, index and evaluate
 
-Use `gemini-embedding-2:768:search:v1` for retrieval. Desk pins the profile on `source_versions`. Index and Tutor explicitly request `output_dimensionality=768` from [Google Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings). The provider default is 3,072. Google supports and automatically normalizes the reduced width. The [schema](../database/schema.sql) stores `vector(768)`. Semantic splitting can use a separate model.
+Use `gemini-embedding-2:768:search:v1` for retrieval. Desk pins the profile on `source_versions`. Index and Tutor explicitly request `output_dimensionality=768` from [Google Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings). The provider default is 3,072. Google supports and automatically normalizes the reduced width. The Index application file `index/config/config.toml` exposes the model, dimensions, profile and request timeout. Startup rejects settings incompatible with the agreed profile. The [schema](../database/schema.sql) stores `vector(768)`. Semantic splitting can use a separate model.
 
 - Index formats the frozen title and passage as `title: {title} | text: {search_text}`, using `none` for a missing title. Include the profile and formatted input in the fingerprint. A later display rename must not alter a retry.
 - Tutor formats a query as `task: search result | query: {question}`. Use cosine distance for dense retrieval. Filter both search branches by scope and the exact profile.

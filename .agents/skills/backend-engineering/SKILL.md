@@ -37,6 +37,8 @@ Keep the use case readable from its entry point. Name each operation by its outc
 
 Pass typed inputs and dependencies explicitly. Validate at trust boundaries. Let internal functions rely on their contracts and enforce business invariants where state changes. Use a narrow adapter at a replaceable boundary. Add a layer or file only when it owns behaviour, state or a contract.
 
+For Python, keep imports at module scope and follow the [handler, service and repository layout](references/python.md#place-code-by-ownership) for workers.
+
 Keep one execution path across local and production environments. Ship the actual integrations, cancellation, error paths and resource cleanup required by the task. Update affected documentation, contracts and example settings with the code.
 
 ## 5. Prove the outcome

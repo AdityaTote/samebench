@@ -31,7 +31,7 @@ Resolve the session, account and live workspace. Create one `post_call_jobs` row
 
 Run the completion consumer and bounded task consumers within Recall. The proposed Python stack uses asyncio, aio-pika, asyncpg, aioboto3, HTTPX and Pydantic. Give storage and model requests separate concurrency limits. Both model tasks can start from PostgreSQL before the archive exists.
 
-Begin with regular `sarvam-105b` over non-streaming HTTPS as a design candidate, reasoning off for synthesis and on for analysis. Validate results on representative English, Hindi and mixed-language lessons. If a lesson exceeds the available context, split at turn boundaries and preserve evidence IDs while merging. Flag incomplete coverage. A long lesson or retry can require more than two requests.
+Configure independent synthesis and analysis models, reasoning settings and generation limits in `recall/config/config.toml`. Begin with regular `sarvam-105b` over non-streaming HTTPS as a design candidate, reasoning off for synthesis and on for analysis. Validate results on representative English, Hindi and mixed-language lessons. If a lesson exceeds the available context, split at turn boundaries and preserve evidence IDs while merging. Flag incomplete coverage. A long lesson or retry can require more than two requests.
 
 ## Partial failure
 

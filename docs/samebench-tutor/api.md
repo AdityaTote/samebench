@@ -41,11 +41,15 @@ An example 409 body is `{"error":"GRANT_ALREADY_USED","message":"Request a fresh
 | Message | Direction | Minimum information and effect |
 | --- | --- | --- |
 | Client-ready / bot-ready | Both peers | Coordinate readiness before opening |
-| `playback.progress` | Browser → Tutor | Response ID and last fully played segment. Ignore stale, duplicate or impossible advances |
-| `call.hangup` | Browser → Tutor | Unique request ID. Resolve the session from the peer and calculate usage server-side |
-| `call.ended` | Tutor → browser | Final state, reason and settled duration after commit |
+| `playback.segment` | Tutor → browser | `response_id`, one-based `segment`, original `text`. Candidate playback boundary associated with synthesized speech. |
+| `playback.progress` | Browser → Tutor | `response_id` and last fully played `segment`. Ignore stale, duplicate or impossible advances. |
+| `playback.cancel` | Tutor → browser | `response_id` whose queued playback is invalidated. |
+| `call.hangup` | Browser → Tutor | Unique `request_id`. Resolve the session from the peer and calculate usage server-side |
+| `call.ended` | Tutor → browser | `status`, `reason` and `duration_seconds` after commit |
 
 On a drop, call `POST /api/v1/sessions/{session_id}/join-token` on Desk with the Desk token and an empty body. Invalidate previous grants and cap expiry at the remaining deadline. A 409 `RECONNECT_EXPIRED` or `SESSION_NOT_JOINABLE` ends the attempt. If closure confirmation was lost, read the session from Desk.
+
+The candidate messages above are implemented on the server. The browser must establish actual audio-playback segment correlation before sending progress. Verify this with the selected browser SDK and real media before rollout.
 
 ## 4. Private operations
 

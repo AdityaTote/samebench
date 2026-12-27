@@ -45,6 +45,8 @@ For hangup or budget expiry, stop output, reconcile unfinished turns and lock th
 
 ## Operating the service
 
+Use `tutor/config/config.toml` for version-controlled application settings such as model names, connection options, capacity and timeouts. Supply credentials and deployment connection strings through the environment or local `.env`. Environment overrides take precedence over the file.
+
 During drain stop admitting peers, checkpoint existing sessions and release streams according to the shutdown policy. If a provider fails after partial playback, resume from the delivered boundary or ask the learner to repeat missing input.
 
 Measure speech finalization, first usable model output, tool duration, buffering, first audible playback, interruption tail, active sessions, reconnect success and stale calls. Compare median and P95 end-of-speech to first playback for simple replies and retrieval replies separately. Keep content out of metrics.
