@@ -1,0 +1,53 @@
+# Recall application defaults. Environment values override this file.
+app_env = "development"
+log_level = "info"
+ops_host = "127.0.0.1"
+ops_port = 8091
+shutdown_drain_seconds = 20.0
+
+database_min_pool_size = 2
+database_max_pool_size = 10
+database_command_timeout_seconds = 10.0
+
+rabbitmq_work_exchange = "samebench.work"
+rabbitmq_events_exchange = "samebench.events"
+rabbitmq_completion_queue = "recall.sessions.v1"
+rabbitmq_completion_routing_key = "session.completed.v1"
+rabbitmq_work_queue = "recall.work.v1"
+rabbitmq_work_routing_key = "recall.task.v1"
+rabbitmq_prefetch_completion = 8
+rabbitmq_prefetch_work = 8
+
+aws_region = "us-east-1"
+aws_s3_bucket_name = "samebench-private"
+aws_s3_use_path_style = false
+archive_max_bytes = 26214400
+
+# Independent report and learning-analysis inference settings.
+llm_provider = "sarvam"
+llm_base_url = "https://api.sarvam.ai/v2"
+llm_auth_header = "api-subscription-key"
+llm_synthesis_model = "sarvam-105b"
+llm_analysis_model = "sarvam-105b"
+llm_synthesis_reasoning_effort = ""
+llm_analysis_reasoning_effort = "medium"
+llm_synthesis_temperature = 0.4
+llm_analysis_temperature = 0.6
+llm_max_output_tokens = 4096
+llm_timeout_seconds = 60.0
+llm_chunk_char_limit = 24000
+
+storage_concurrency = 4
+llm_concurrency = 4
+job_lease_seconds = 90
+job_lease_renew_seconds = 25.0
+job_max_attempts = 4
+job_retry_base_seconds = 5.0
+job_retry_max_seconds = 300.0
+memory_conflict_max_retries = 3
+outbox_poll_interval_seconds = 1.0
+outbox_batch_size = 20
+outbox_lease_seconds = 30
+reaper_poll_interval_seconds = 15.0
+reaper_batch_size = 20
+readiness_check_interval_seconds = 5.0

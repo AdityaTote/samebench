@@ -25,6 +25,8 @@ cp .env.example .env
 uv sync
 ```
 
+Edit `config/config.toml` for application limits and independent study-report synthesis and learning-analysis model names, reasoning, temperature and token limits. Keep deployment credentials in `.env`. Environment variables override file settings.
+
 ## Run
 
 ```bash

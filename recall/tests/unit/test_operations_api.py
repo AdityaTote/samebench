@@ -28,7 +28,7 @@ def _build_test_app(
     state = readiness or ReadinessState(ready=True)
     metrics.set_ready(state.ready)
     app.state.runtime = AppRuntime(
-        settings=Settings(
+        settings=Settings(  # pyright: ignore[reportCallIssue]
             worker_probe_token=SecretStr(probe_token),
             worker_metrics_token=SecretStr(metrics_token),
         ),

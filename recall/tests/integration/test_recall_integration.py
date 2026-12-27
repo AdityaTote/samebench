@@ -122,7 +122,7 @@ class FixtureLLM:
 
 
 def _settings() -> Settings:
-    return Settings(
+    return Settings(  # pyright: ignore[reportCallIssue]
         database_url=os.environ.get(
             "DATABASE_URL", "postgresql://samebench:samebench_dev@127.0.0.1:5432/samebench"
         ),
