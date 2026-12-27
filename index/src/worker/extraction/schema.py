@@ -1,0 +1,81 @@
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+ContentType = Literal["text", "website", "document", "image", "audio", "video"]
+
+
+class Region(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    left: float
+    top: float
+    right: float
+    bottom: float
+    units: Literal["pixels", "points"]
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "Region":
+        if not (0 <= self.left < self.right and 0 <= self.top < self.bottom):
+            raise ValueError("invalid source region")
+        return self
+
+
+class Location(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    line_start: int | None = Field(default=None, ge=1)
+    line_end: int | None = Field(default=None, ge=1)
+    section: str | None = None
+    url: str | None = None
+    page: int | None = None
+    slide: int | None = None
+    element: int | None = None
+    region: Region | None = None
+    start_seconds: float | None = Field(default=None, ge=0)
+    end_seconds: float | None = Field(default=None, gt=0)
+    language: str | None = None
+
+    @model_validator(mode="after")
+    def validate_lines(self) -> "Location":
+        if (self.line_start is None) != (self.line_end is None) or (
+            self.line_start is not None
+            and self.line_end is not None
+            and self.line_start > self.line_end
+        ):
+            raise ValueError("invalid source line range")
+        if (self.start_seconds is None) != (self.end_seconds is None) or (
+            self.start_seconds is not None
+            and self.end_seconds is not None
+            and self.start_seconds >= self.end_seconds
+        ):
+            raise ValueError("invalid media time range")
+        return self
+
+
+class Block(BaseModel):
+    id: str
+    kind: Literal["heading", "paragraph", "code", "list", "table"]
+    text: str = Field(min_length=1)
+    location: Location
+    headings: tuple[str, ...] = ()
+    method: Literal["native", "ocr", "mixed", "transcription", "caption"] = "native"
+    additional_locations: tuple[Location, ...] = ()
+
+    @field_validator("text")
+    @classmethod
+    def validate_text(cls, text: str) -> str:
+        if not text.strip() or "\0" in text:
+            raise ValueError("empty or invalid evidence text")
+        text.encode()
+        return text
+
+
+class Extraction(BaseModel):
+    schema_version: Literal["extraction.v1"] = "extraction.v1"
+    extractor: str
+    content_type: ContentType
+    mime_type: str
+    blocks: list[Block] = Field(min_length=1, max_length=4096)
+    coverage: Literal["complete", "partial"] = "complete"
+    warnings: list[str] = Field(default_factory=list)
+    ocr_units: int = Field(default=0, ge=0)
