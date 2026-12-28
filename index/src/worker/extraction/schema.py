@@ -2,6 +2,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+PDF_MAX_PAGES = 1000
+PDF_BATCH_PAGES = 32
+PDF_BATCH_CONVERSION_SECONDS = 240
+PDF_BATCH_CPU_SECONDS = 300
+PDF_BATCH_TIMEOUT_SECONDS = 300
+MAX_PDF_BLOCKS = 32768
+
 ContentType = Literal["text", "website", "document", "image", "audio", "video"]
 
 
@@ -78,7 +85,36 @@ class Extraction(BaseModel):
     extractor: str
     content_type: ContentType
     mime_type: str
-    blocks: list[Block] = Field(min_length=1, max_length=4096)
+    blocks: list[Block] = Field(min_length=1, max_length=MAX_PDF_BLOCKS)
     coverage: Literal["complete", "partial"] = "complete"
     warnings: list[str] = Field(default_factory=list)
     ocr_units: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def validate_block_count(self) -> "Extraction":
+        if self.mime_type != "application/pdf" and len(self.blocks) > 4096:
+            raise ValueError("too many extracted blocks")
+        return self
+
+
+class PdfBatch(Extraction):
+    # Entirely blank but verified page ranges are valid batches.
+    blocks: list[Block] = Field(max_length=4096)
+    first_page: int = Field(ge=1, le=PDF_MAX_PAGES)
+    last_page: int = Field(ge=1, le=PDF_MAX_PAGES)
+
+    @model_validator(mode="after")
+    def validate_pages(self) -> "PdfBatch":
+        if not 0 <= self.last_page - self.first_page < PDF_BATCH_PAGES:
+            raise ValueError("invalid PDF page range")
+        if self.mime_type != "application/pdf" or self.content_type != "document":
+            raise ValueError("invalid PDF batch type")
+        if self.ocr_units > self.last_page - self.first_page + 1:
+            raise ValueError("invalid OCR page count")
+        if len({block.id for block in self.blocks}) != len(self.blocks):
+            raise ValueError("duplicate PDF evidence IDs")
+        for block in self.blocks:
+            for location in (block.location, *block.additional_locations):
+                if location.page is None or not self.first_page <= location.page <= self.last_page:
+                    raise ValueError("PDF evidence outside requested page range")
+        return self

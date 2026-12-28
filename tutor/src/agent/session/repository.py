@@ -1,5 +1,5 @@
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 
@@ -60,6 +60,13 @@ class SessionRepository:
                 owner,
                 self.lease_seconds,
             )
+            # Connected time is stored in whole seconds. The last settled turn
+            # can extend past it by a fraction of a second.
+            transcript_offset_ms = await conn.fetchval(
+                """SELECT coalesce(max(coalesce(end_ms,start_ms)),0)
+                   FROM transcript_turns WHERE session_id=$1 AND is_final""",
+                grant.session_id,
+            )
             return Claim(
                 session_id=grant.session_id,
                 user_id=grant.sub,
@@ -68,6 +75,8 @@ class SessionRepository:
                 generation=generation,
                 budget=row["budget_seconds"],
                 duration=row["duration_seconds"],
+                transcript_offset_ms=transcript_offset_ms,
+                reconnecting=row["status"] == "reconnecting",
             )
 
     @staticmethod
@@ -130,7 +139,7 @@ class SessionRepository:
     async def release(self, claim: Claim, duration: int) -> None:
         async with self.pool.acquire() as conn, conn.transaction():
             await self.lock_owned(conn, claim)
-            await self._save_checkpoint(conn, claim)
+            await self._save_checkpoint(conn, claim.session_id)
             await conn.execute(
                 """UPDATE sessions SET status=CASE WHEN status='active'
                    THEN 'reconnecting' ELSE status END,
@@ -145,11 +154,11 @@ class SessionRepository:
             )
 
     @staticmethod
-    async def _save_checkpoint(conn: DbConnection, claim: Claim) -> None:
+    async def _save_checkpoint(conn: DbConnection, session_id: UUID) -> None:
         rows = await conn.fetch(
             """SELECT sequence_no,speaker,content FROM transcript_turns
                WHERE session_id=$1 AND is_final ORDER BY sequence_no DESC LIMIT 20""",
-            claim.session_id,
+            session_id,
         )
         if not rows:
             return
@@ -158,7 +167,7 @@ class SessionRepository:
             await conn.fetchval(
                 """SELECT count(*) FROM transcript_turns WHERE session_id=$1
                AND sequence_no <= $2 AND is_final""",
-                claim.session_id,
+                session_id,
                 through,
             )
             != through
@@ -173,7 +182,7 @@ class SessionRepository:
                SET through_seq=excluded.through_seq,state_md=excluded.state_md,
                    revision=session_memory.revision+1,updated_at=clock_timestamp()
                WHERE session_memory.through_seq < excluded.through_seq""",
-            claim.session_id,
+            session_id,
             through,
             state,
         )
@@ -207,6 +216,44 @@ class SessionRepository:
             )
             return int(sequence)
 
+    async def save_confirmed_agent(
+        self,
+        claim: Claim,
+        turn_id: UUID,
+        content: str,
+        start_ms: int,
+        end_ms: int,
+        citations: list[dict[str, object]],
+    ) -> int:
+        """Create or extend the same assistant turn with its settled prefix."""
+        async with self.pool.acquire() as conn, conn.transaction():
+            row = await self.lock_owned(conn, claim)
+            if row["status"] != "active":
+                raise CallError("SESSION_NOT_ACTIVE")
+            sequence = await conn.fetchval(
+                """INSERT INTO transcript_turns(id,session_id,sequence_no,speaker,content,
+                   start_ms,end_ms,is_final,citations)
+                   SELECT $1,$2,coalesce(max(sequence_no),0)+1,'agent',$3,$4,$5,true,$6::jsonb
+                   FROM transcript_turns WHERE session_id=$2
+                   ON CONFLICT(id) DO UPDATE SET content=excluded.content,
+                     end_ms=greatest(transcript_turns.end_ms,excluded.end_ms),
+                     citations=excluded.citations
+                   WHERE transcript_turns.session_id=excluded.session_id
+                     AND transcript_turns.speaker='agent' AND transcript_turns.is_final
+                     AND left(excluded.content,length(transcript_turns.content))
+                         = transcript_turns.content
+                   RETURNING sequence_no""",
+                turn_id,
+                claim.session_id,
+                content,
+                start_ms,
+                end_ms,
+                json.dumps(citations),
+            )
+            if sequence is None:
+                raise CallError("TRANSCRIPT_CONFLICT")
+            return int(sequence)
+
     async def mark_interrupted(self, claim: Claim, sequence: int) -> None:
         async with self.pool.acquire() as conn, conn.transaction():
             await self.lock_owned(conn, claim)
@@ -229,6 +276,7 @@ class SessionRepository:
         sid = row["id"]
         duration = max(row["duration_seconds"], min(duration, row["budget_seconds"]))
         await conn.execute("DELETE FROM transcript_turns WHERE session_id=$1 AND NOT is_final", sid)
+        await SessionRepository._save_checkpoint(conn, sid)
         await conn.execute(
             """UPDATE sessions SET status=$2,duration_seconds=$3,end_reason=$4,
                ended_at=clock_timestamp(),updated_at=clock_timestamp(),

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_ESCAPED_NEWLINE_BLOCK_RE = re.compile(r"(?:\\r)?\\n(?:(?:\\r)?\\n|#{1,6}\s|[-*+]\s|\d+\.\s|>\s)")
+_ESCAPED_NEWLINE_RE = re.compile(r"(?<!\\)(?:\\r)?\\n")
 
 
 class SourceReference(BaseModel):
@@ -66,3 +70,14 @@ class StudyReportOutput(BaseModel):
         if not trimmed:
             raise ValueError("Field must not be blank")
         return trimmed
+
+    @field_validator("detailed_notes_md")
+    @classmethod
+    def _normalize_escaped_newlines(cls, value: str | None) -> str | None:
+        if value is None or "\n" in value or "\\n" not in value:
+            return value
+        # Models occasionally double-escape Markdown newlines in JSON strings.
+        # Only unescape when there are no real newlines and Markdown block structure is visible.
+        if _ESCAPED_NEWLINE_BLOCK_RE.search(value):
+            return _ESCAPED_NEWLINE_RE.sub("\n", value)
+        return value

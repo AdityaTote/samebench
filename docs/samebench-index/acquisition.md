@@ -23,6 +23,14 @@ Desk validates initial metadata and limits. Index resolves the authorized revisi
 
 A selectable footer can conceal an otherwise scanned page. Inspect page regions before deciding that native extraction is complete. Prefer reliable original text when OCR duplicates the same coordinates. Keep table units and header relationships. For unreadable formulas preserve the original region and flag the limitation.
 
+### PDF extraction
+
+A sandboxed page count rejects PDFs outside 1–1,000 physical pages. Index then runs sequential, inclusive ranges of at most 32 pages in separate parser processes. These ranges use the original 1-based page numbers; block IDs are scoped to their batch, and citation pages and coordinates stay relative to the original PDF.
+
+Index accepts a batch only when conversion succeeds and every requested page has evidence or is verified blank. If layout-based OCR returns no evidence for a nonblank page, the same sandbox tries full-page Tesseract OCR and retains only high-confidence text with page coordinates. A page still missing evidence blocks the batch.
+
+Index uploads and verifies the batch in private S3 before recording its checkpoint in PostgreSQL. Only after all ranges pass does Index assemble the extraction and freeze a manifest for embedding. The default input limit is 50 MiB. Each batch has a four-minute conversion budget and a five-minute outer sandbox deadline; memory and output limits still apply. A PDF may have up to 32,768 extracted blocks and 32,768 passages, with a 128 MiB manifest limit.
+
 ## Extraction handoff
 
 This abbreviated example uses short labels for IDs. The worker resolves actual UUIDs from the job.

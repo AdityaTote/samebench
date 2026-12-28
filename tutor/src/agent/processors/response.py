@@ -3,6 +3,8 @@ from pipecat.frames.frames import (
     InterruptionFrame,
     LLMFullResponseStartFrame,
     TTSAudioRawFrame,
+    TTSStartedFrame,
+    TTSStoppedFrame,
     TTSTextFrame,
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
@@ -25,9 +27,12 @@ class ResponseValidation(FrameProcessor):
                 self.active_contexts.clear()
                 self.accepting = False
             elif isinstance(frame, LLMFullResponseStartFrame):
-                self.active_contexts.clear()
+                # A tool continuation has its own LLM start, but earlier
+                # sentence contexts still belong to this learner turn.
                 self.accepting = True
-            elif isinstance(frame, (TTSAudioRawFrame, TTSTextFrame)):
+            elif isinstance(
+                frame, (TTSAudioRawFrame, TTSTextFrame, TTSStartedFrame, TTSStoppedFrame)
+            ):
                 context_id = frame.context_id
                 if not self.accepting or context_id in self.invalidated:
                     return

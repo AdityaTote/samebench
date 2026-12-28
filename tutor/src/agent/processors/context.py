@@ -1,85 +1,61 @@
+import asyncio
+
 from pipecat.frames.frames import Frame, LLMContextUserTurnFrame
 from pipecat.processors.aggregators.llm_context import LLMContext, LLMContextMessage
-from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.processors.aggregators.llm_response_universal import (
+    LLMUserAggregator,
+    LLMUserAggregatorParams,
+)
 
 from src.agent.processors.playback import Playback
 from src.agent.retrieval.service import Retrieval
 from src.agent.session.service import Call
 
-_MAX_HISTORY_TURNS = 40
 
+class ConfirmedUserAggregator(LLMUserAggregator):
+    """Persist the SDK's committed user turn before emitting its inference frame."""
 
-def _conversational_turns(messages: list[LLMContextMessage]) -> list[LLMContextMessage]:
-    """Keep spoken user/assistant text turns while dropping prior tool calls and outputs."""
-    turns: list[LLMContextMessage] = []
-    for message in messages:
-        if not isinstance(message, dict):
-            continue
-        role = message.get("role")
-        content = message.get("content")
-        if role not in ("user", "assistant") or not isinstance(content, str):
-            continue
-        text = content.strip()
-        if not text:
-            continue
-        if role == "user":
-            turns.append({"role": "user", "content": text})
-        else:
-            turns.append({"role": "assistant", "content": text})
-    return turns[-_MAX_HISTORY_TURNS:]
-
-
-class ConfirmedContext(FrameProcessor):
     def __init__(
         self,
         call: Call,
         retrieval: Retrieval,
         context: LLMContext,
         playback: Playback,
-        base: list[LLMContextMessage],
+        params: LLMUserAggregatorParams | None = None,
     ):
-        super().__init__()
+        super().__init__(context, params=params)
         self.call = call
         self.retrieval = retrieval
-        self.context = context
         self.playback = playback
-        self.base = base
-        self._seeded = False
+        self.base = list(context.get_messages())
 
-    async def process_frame(self, frame: Frame, direction: FrameDirection):
-        await super().process_frame(frame, direction)
-        if (
-            isinstance(frame, LLMContextUserTurnFrame)
-            and direction == FrameDirection.DOWNSTREAM
-            and frame.text.strip()
-            and not self.call.stopped.is_set()
-        ):
-            offset = self.call.duration() * 1000
-            await self.call.repository.append_turn(
-                self.call.claim, "user", frame.text, offset, offset
-            )
-            self.playback.citations = []
-            # Seed from PostgreSQL on the first turn when resuming a call with prior history.
-            # On fresh calls (greeting already in memory, no prior DB turns) and all subsequent
-            # turns, keep live spoken assistant replies so missing/late playback acknowledgements
-            # cannot erase what the tutor already said, while dropping prior tool calls/outputs.
-            live = _conversational_turns(list(self.context.get_messages())[len(self.base) :])
-            if not self._seeded:
-                history = await self.retrieval.history(self.call.claim)
-                self._seeded = True
-                if len(history) > 1 or not live:
-                    turns: list[LLMContextMessage] = []
-                    for turn in history:
-                        if turn["role"] == "user":
-                            turns.append({"role": "user", "content": turn["content"]})
-                        else:
-                            turns.append({"role": "assistant", "content": turn["content"]})
-                else:
-                    turns = live
-            else:
-                turns = live
-            current = frame.text.strip()
-            if not turns or turns[-1] != {"role": "user", "content": current}:
-                turns = [*turns, {"role": "user", "content": current}][-_MAX_HISTORY_TURNS:]
-            self.context.set_messages([*self.base, *turns])
-        await self.push_frame(frame, direction)
+    async def restore_history(self) -> None:
+        history = await self.retrieval.history(self.call.claim)
+        turns: list[LLMContextMessage] = [
+            {"role": "user", "content": turn["content"]}
+            if turn["role"] == "user"
+            else {"role": "assistant", "content": turn["content"]}
+            for turn in history
+        ]
+        self.context.set_messages([*self.base, *turns])
+
+    async def broadcast_frame(self, frame_cls: type[Frame], **kwargs):
+        # Pipecat broadcasts this once when the user aggregator commits speech,
+        # also during its CancelFrame final-aggregation path. Persist here so
+        # cancellation cannot discard a queued downstream turn notification.
+        if frame_cls is LLMContextUserTurnFrame and not kwargs.get("speculation", False):
+            text = kwargs.get("text", "")
+            if isinstance(text, str) and text.strip():
+                write = asyncio.create_task(self.playback.user_turn(text))
+                try:
+                    await asyncio.shield(write)
+                except asyncio.CancelledError:
+                    await write
+                    raise
+                if not self.call.stopped.is_set():
+                    await self.restore_history()
+        await super().broadcast_frame(frame_cls, **kwargs)
+
+    async def _run_llm(self):
+        if not self.call.stopped.is_set():
+            await super()._run_llm()

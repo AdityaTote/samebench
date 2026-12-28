@@ -73,8 +73,22 @@ class Settings(CorsSettings):
     tts_voice: str = Field(min_length=1)
     tts_pace: float = Field(ge=0.5, le=2.0)
 
+    llm_context_limit: int = Field(default=32_000, ge=1_024)
+    llm_max_tokens: int = Field(default=2_048, ge=64)
+    llm_system_and_tools_target: int = Field(default=4_000, ge=256)
+    llm_learner_context_target: int = Field(default=3_500, ge=128)
+    llm_history_target: int = Field(default=8_000, ge=256)
+    llm_retrieval_target: int = Field(default=8_000, ge=256)
+    llm_skills_and_tools_target: int = Field(default=3_000, ge=256)
+    llm_safety_margin: int = Field(default=3_452, ge=0)
+    llm_tokenizer_path: str | None = None
+
     @model_validator(mode="after")
     def validate_pool_bounds(self) -> "Settings":
         if self.database_min_pool_size > self.database_max_pool_size:
             raise ValueError("database_min_pool_size exceeds database_max_pool_size")
+        if self.llm_max_tokens + self.llm_safety_margin >= self.llm_context_limit:
+            raise ValueError(
+                "llm_max_tokens + llm_safety_margin must be less than llm_context_limit"
+            )
         return self

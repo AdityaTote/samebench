@@ -1,13 +1,22 @@
 import asyncio
 import os
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from pydantic import ValidationError
 from yarl import URL
 
 from src.worker.error import IngestionError
-from src.worker.extraction.schema import Extraction
+from src.worker.extraction.schema import (
+    MAX_PDF_BLOCKS,
+    PDF_BATCH_PAGES,
+    PDF_BATCH_TIMEOUT_SECONDS,
+    PDF_MAX_PAGES,
+    Block,
+    Extraction,
+    PdfBatch,
+)
 from src.worker.extraction.text import extract_text
 from src.worker.extraction.web import SnapshotMetadata
 from src.worker.extraction.youtube import (
@@ -36,6 +45,8 @@ MAX_PARSER_OUTPUT = 8 * 1024 * 1024
 OLE_HEADER = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 MODULES = {
     "pdf": "pdf",
+    "pdf-info": "pdf",
+    "pdf-batch": "pdf",
     "check-pdf": "pdf",
     "legacy": "legacy",
     "check-legacy": "legacy",
@@ -44,6 +55,11 @@ MODULES = {
     "browser": "browser",
     "check-browser": "browser",
     "captions": "captions",
+}
+PDF_PARSER_TIMEOUTS = {
+    "pdf": PDF_BATCH_TIMEOUT_SECONDS,
+    "pdf-batch": PDF_BATCH_TIMEOUT_SECONDS,
+    "pdf-info": 35,
 }
 
 
@@ -60,6 +76,8 @@ async def extract(
     legacy_office: bool = False,
     speech_model: Path | None = None,
     youtube: bool = False,
+    load_pdf_batch: Callable[[int, int], Awaitable[PdfBatch | None]] | None = None,
+    save_pdf_batch: Callable[[PdfBatch], Awaitable[None]] | None = None,
 ) -> Extraction:
     if youtube:
         return extract_snapshot(content, url)
@@ -73,7 +91,14 @@ async def extract(
             raise IngestionError(
                 "PDF_PROCESSOR_UNAVAILABLE", "PDF layout and OCR processing are not enabled."
             )
-        return await run_parser("pdf", content, url, pdf_models=pdf_models, tessdata=tessdata)
+        return await extract_pdf_batches(
+            content,
+            url,
+            pdf_models=pdf_models,
+            tessdata=tessdata,
+            load_batch=load_pdf_batch,
+            save_batch=save_pdf_batch,
+        )
     if content.startswith(OLE_HEADER):
         if not legacy_office:
             raise IngestionError("PROCESSOR_DISABLED", "Legacy Office conversion is disabled.")
@@ -132,6 +157,7 @@ def sandbox_command(
     speech_model: Path | None = None,
     browser: Path | None = None,
     render_bridge: Path | None = None,
+    parser_args: tuple[str, ...] = (),
 ) -> list[str]:
     root = Path(__file__).resolve().parents[3]
     command = [
@@ -241,6 +267,7 @@ def sandbox_command(
         "-m",
         f"src.worker.extraction.{MODULES.get(parser, 'parser')}",
         parser,
+        *parser_args,
         *([browser.name] if browser is not None else []),
     ]
 
@@ -289,7 +316,7 @@ async def check_parser(
         await stop_parser(process)
 
 
-async def run_parser(
+async def run_parser_raw(
     parser: str,
     content: bytes,
     url: str | None,
@@ -297,11 +324,16 @@ async def run_parser(
     pdf_models: Path | None = None,
     tessdata: Path | None = None,
     speech_model: Path | None = None,
-) -> Extraction:
+    parser_args: tuple[str, ...] = (),
+) -> bytes:
     try:
         process = await asyncio.create_subprocess_exec(
             *sandbox_command(
-                parser, pdf_models=pdf_models, tessdata=tessdata, speech_model=speech_model
+                parser,
+                pdf_models=pdf_models,
+                tessdata=tessdata,
+                speech_model=speech_model,
+                parser_args=parser_args,
             ),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
@@ -313,7 +345,8 @@ async def run_parser(
         ) from exc
     try:
         metadata = SnapshotMetadata(url=url or "", mime_type="").model_dump_json().encode()
-        async with asyncio.timeout(240 if speech_model else 150 if pdf_models else 65):
+        timeout = PDF_PARSER_TIMEOUTS.get(parser, 240 if speech_model else 65)
+        async with asyncio.timeout(timeout):
             output = await parser_output(process, metadata + b"\n", content)
     except TimeoutError as exc:
         raise IngestionError("EXTRACTION_TIMEOUT", "Extraction exceeded its time limit.") from exc
@@ -325,6 +358,21 @@ async def run_parser(
         )
     if process.returncode != 0:
         raise IngestionError("EXTRACTION_FAILED", "The sandbox could not extract this source.")
+    return output
+
+
+async def run_parser(
+    parser: str,
+    content: bytes,
+    url: str | None,
+    *,
+    pdf_models: Path | None = None,
+    tessdata: Path | None = None,
+    speech_model: Path | None = None,
+) -> Extraction:
+    output = await run_parser_raw(
+        parser, content, url, pdf_models=pdf_models, tessdata=tessdata, speech_model=speech_model
+    )
     try:
         result = Extraction.model_validate_json(output)
     except ValidationError as exc:
@@ -336,6 +384,107 @@ async def run_parser(
             if block.location.url is None:
                 block.location.url = url
     return result
+
+
+async def pdf_page_count(content: bytes, pdf_models: Path, tessdata: Path | None) -> int:
+    raw = await run_parser_raw("pdf-info", content, None, pdf_models=pdf_models, tessdata=tessdata)
+    try:
+        count = int(raw)
+    except ValueError as exc:
+        raise IngestionError("EXTRACTION_FAILED", "The PDF page count could not be read.") from exc
+    if not 1 <= count <= PDF_MAX_PAGES:
+        raise IngestionError(
+            "PDF_PAGE_LIMIT", f"PDFs must contain between 1 and {PDF_MAX_PAGES} pages."
+        )
+    return count
+
+
+async def run_pdf_batch(
+    content: bytes,
+    url: str | None,
+    first: int,
+    last: int,
+    *,
+    pdf_models: Path,
+    tessdata: Path | None,
+) -> PdfBatch:
+    try:
+        raw = await run_parser_raw(
+            "pdf-batch",
+            content,
+            url,
+            pdf_models=pdf_models,
+            tessdata=tessdata,
+            parser_args=(str(first), str(last)),
+        )
+        result = PdfBatch.model_validate_json(raw)
+    except IngestionError as exc:
+        raise IngestionError(
+            exc.code,
+            f"PDF pages {first}–{last}: {exc}",
+            retryable=exc.retryable
+            or exc.code in {"EXTRACTION_TIMEOUT", "EXTRACTION_FAILED", "NO_EVIDENCE"},
+        ) from exc
+    except ValidationError as exc:
+        raise IngestionError(
+            "EXTRACTION_FAILED", f"PDF pages {first}–{last} returned invalid evidence."
+        ) from exc
+    return result
+
+
+async def extract_pdf_batches(
+    content: bytes,
+    url: str | None,
+    *,
+    pdf_models: Path,
+    tessdata: Path | None,
+    load_batch: Callable[[int, int], Awaitable[PdfBatch | None]] | None = None,
+    save_batch: Callable[[PdfBatch], Awaitable[None]] | None = None,
+) -> Extraction:
+    count = await pdf_page_count(content, pdf_models, tessdata)
+    blocks: list[Block] = []
+    warnings: set[str] = set()
+    ocr_units = 0
+    extractor = "docling-2.159.2-tesseract.v1"
+    for first in range(1, count + 1, PDF_BATCH_PAGES):
+        last = min(first + PDF_BATCH_PAGES - 1, count)
+        batch = await load_batch(first, last) if load_batch else None
+        loaded = batch is not None
+        if batch is None:
+            batch = await run_pdf_batch(
+                content, url, first, last, pdf_models=pdf_models, tessdata=tessdata
+            )
+        if (batch.first_page, batch.last_page) != (first, last) or batch.extractor != extractor:
+            raise IngestionError(
+                "CHECKPOINT_MISMATCH", "The PDF batch does not match the requested pages."
+            )
+        if batch.coverage != "complete":
+            raise IngestionError(
+                "INSUFFICIENT_COVERAGE",
+                f"PDF pages {first}–{last} could not be fully extracted.",
+                retryable=True,
+            )
+        if not loaded and save_batch:
+            await save_batch(batch)
+        blocks.extend(batch.blocks)
+        warnings.update(batch.warnings)
+        ocr_units += batch.ocr_units
+        if len(blocks) > MAX_PDF_BLOCKS:
+            raise IngestionError(
+                "TOO_MANY_PASSAGES", "The PDF exceeds the extracted evidence limit."
+            )
+    if not blocks:
+        raise IngestionError("NO_EVIDENCE", "The PDF contains no searchable evidence.")
+    if len({block.id for block in blocks}) != len(blocks):
+        raise IngestionError("EXTRACTION_FAILED", "PDF batches returned duplicate evidence IDs.")
+    return Extraction(
+        extractor=extractor,
+        content_type="document",
+        mime_type="application/pdf",
+        blocks=blocks,
+        warnings=sorted(warnings),
+        ocr_units=ocr_units,
+    )
 
 
 async def stop_parser(process: asyncio.subprocess.Process) -> None:

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from samebench_e5 import PROFILE
 
+from src.agent.processors.speech import detect_language_switch
 from src.agent.session.repository import SessionRepository
 from src.agent.session.schema import Claim
 
@@ -21,6 +22,21 @@ class Retrieval:
     ):
         self.repository = repository
         self.embed = embed
+
+    async def session_language(self, claim: Claim) -> str | None:
+        """Recover an explicit language choice from settled learner turns."""
+        async with self.repository.pool.acquire() as conn, conn.transaction():
+            await self.repository.lock_owned(conn, claim)
+            async for turn in conn.cursor(
+                """SELECT content FROM transcript_turns
+                   WHERE session_id=$1 AND speaker='user' AND is_final
+                   ORDER BY sequence_no DESC""",
+                claim.session_id,
+            ):
+                style = detect_language_switch(turn["content"])
+                if style is not None:
+                    return style
+        return None
 
     async def search(self, claim: Claim, args: SearchArgs) -> list[dict[str, object]]:
         async with self.repository.pool.acquire() as conn, conn.transaction():

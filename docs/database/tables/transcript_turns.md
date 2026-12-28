@@ -4,7 +4,7 @@
 
 **One row represents** one ordered speaker turn during a call.
 
-Tutor persists dialogue incrementally so a crash near hangup cannot erase an entire lesson. The transcript records what the learner said and what the agent actually delivered.
+Tutor persists dialogue incrementally so a crash near hangup cannot erase an entire lesson. Each assistant row uses a stable response UUID and is extended with settled sentence prefixes under the active session lease. The transcript records what the learner said and what the agent actually delivered.
 
 - **Writers**  Tutor.
 - **Readers**  Tutor recovery, Recall and authorized transcript reads.

@@ -1,6 +1,5 @@
 """Untrusted input entry point. Run only inside the extractor sandbox."""
 
-import csv
 import io
 import subprocess
 import sys
@@ -24,6 +23,7 @@ from src.worker.extraction.runner import (
     MAX_INPUT,
     extract_from_stdin,
     limit_resources,
+    ocr_lines,
     tesseract_available,
 )
 from src.worker.extraction.schema import Block, Extraction, Location, Region
@@ -142,18 +142,7 @@ def image(raw: bytes) -> Extraction:
                 check=True,
                 timeout=30,
             ).stdout.decode("utf-8")
-    lines: dict[tuple[str, str, str], list[tuple[str, int, int, int, int]]] = {}
-    uncertain = False
-    for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
-        text = row["text"].strip()
-        if row["level"] != "5" or not text:
-            continue
-        left, top, wide, high = (int(row[key]) for key in ("left", "top", "width", "height"))
-        if wide <= 0 or high <= 0:
-            continue
-        group = (row["block_num"], row["par_num"], row["line_num"])
-        lines.setdefault(group, []).append((text, left, top, left + wide, top + high))
-        uncertain |= float(row["conf"]) < 60
+    lines, uncertain = ocr_lines(tsv)
 
     def original_point(x: int, y: int) -> tuple[int, int]:
         match orientation:
@@ -175,7 +164,7 @@ def image(raw: bytes) -> Extraction:
                 return x, y
 
     blocks: list[Block] = []
-    for index, words in enumerate(lines.values(), 1):
+    for index, words in enumerate(lines, 1):
         left, top = min(word[1] for word in words), min(word[2] for word in words)
         right, bottom = max(word[3] for word in words), max(word[4] for word in words)
         a, b = original_point(left, top), original_point(right, bottom)

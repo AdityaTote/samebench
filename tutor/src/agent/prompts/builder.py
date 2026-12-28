@@ -6,9 +6,9 @@ from pathlib import Path
 from types import MappingProxyType
 
 _ROOT = Path(__file__).resolve().parent
-PROMPT_VERSION = 2
-SKILL_VERSION = 2
-_SKILL_NAMES = ("planning", "explaining", "assessing", "adapting", "discussing")
+PROMPT_VERSION = 3
+SKILL_VERSION = 3
+_SKILL_NAMES = ("exploring", "explaining", "discussing", "teaching", "practising")
 
 
 def _read(name: str) -> str:

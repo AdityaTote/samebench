@@ -12,7 +12,8 @@ from src.worker.error import IngestionError
 from src.worker.extraction.schema import ContentType, Extraction, Location
 from src.worker.schema import PROFILE, Claim
 
-MAX_PASSAGES = 4096
+MAX_PASSAGES = 32768
+STANDARD_MAX_PASSAGES = 4096
 MAX_INPUT_BYTES = 1800
 SentenceDistances = Callable[[list[str]], list[float]]
 
@@ -53,6 +54,8 @@ class Manifest(BaseModel):
 
     @model_validator(mode="after")
     def validate_passages(self) -> "Manifest":
+        if self.mime_type != "application/pdf" and len(self.passages) > STANDARD_MAX_PASSAGES:
+            raise ValueError("too many passages")
         for ordinal, passage in enumerate(self.passages, 1):
             document = format_passage(self.title, passage.search_text)
             fingerprint = digest(f"{self.profile}\n{document}".encode())
@@ -145,6 +148,9 @@ def build_manifest(
             "TITLE_TOO_LONG", "The title exceeds the supported embedding input size."
         )
     passages: list[Passage] = []
+    max_passages = (
+        MAX_PASSAGES if extraction.mime_type == "application/pdf" else STANDARD_MAX_PASSAGES
+    )
     semantic_work = 0
     used_semantic = False
     for block in extraction.blocks:
@@ -168,7 +174,7 @@ def build_manifest(
             used_semantic |= bool(boundaries)
         for start, end, piece in split(text, limit, block.kind, boundaries):
             ordinal = len(passages) + 1
-            if ordinal > MAX_PASSAGES:
+            if ordinal > max_passages:
                 raise IngestionError(
                     "TOO_MANY_PASSAGES", "Split the source into smaller documents."
                 )

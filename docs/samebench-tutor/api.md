@@ -41,15 +41,15 @@ An example 409 body is `{"error":"GRANT_ALREADY_USED","message":"Request a fresh
 | Message | Direction | Minimum information and effect |
 | --- | --- | --- |
 | Client-ready / bot-ready | Both peers | Coordinate readiness before opening |
-| `playback.segment` | Tutor → browser | `response_id`, one-based `segment`, original `text`. Candidate playback boundary associated with synthesized speech. |
-| `playback.progress` | Browser → Tutor | `response_id` and last fully played `segment`. Ignore stale, duplicate or impossible advances. |
+| `playback.segment` | Tutor → browser | `response_id`, one-based `segment`, original `text`, `ssrc`, `start_rtp_timestamp`, `rtp_timestamp`. Sent after the provider completes a sentence and its audio has passed through transport output. |
+| `playback.progress` | Browser → Tutor | `response_id`, last fully played `segment`, `ssrc`, observed `rtp_timestamp`. Ignore stale, duplicate or impossible advances. |
 | `playback.cancel` | Tutor → browser | `response_id` whose queued playback is invalidated. |
 | `call.hangup` | Browser → Tutor | Unique `request_id`. Resolve the session from the peer and calculate usage server-side |
 | `call.ended` | Tutor → browser | `status`, `reason` and `duration_seconds` after commit |
 
 On a drop, call `POST /api/v1/sessions/{session_id}/join-token` on Desk with the Desk token and an empty body. Invalidate previous grants and cap expiry at the remaining deadline. A 409 `RECONNECT_EXPIRED` or `SESSION_NOT_JOINABLE` ends the attempt. If closure confirmation was lost, read the session from Desk.
 
-The candidate messages above are implemented on the server. The browser must establish actual audio-playback segment correlation before sending progress. Verify this with the selected browser SDK and real media before rollout.
+The browser checks the matching receiver SSRC and RTP timestamps from `getSynchronizationSources()` while audio is continuously playing. The end marker includes a conservative allowance for buffered encoder samples. Old clients without RTP evidence cannot confirm played dialogue. Deploy Tutor and web together. Local Chromium tests exercise real WebRTC and synthetic audio. A real Sarvam call and target-browser/network verification remain release checks.
 
 ## 4. Private operations
 

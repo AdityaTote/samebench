@@ -60,6 +60,17 @@ docker compose -f docker-compose.yml stop
 
 `stop` retains the database and bucket.
 
+### Rebuild Index and replay a failed job
+
+From the repository root, with the local backend dependencies running:
+
+```sh
+docker compose -f docker-compose.yml up -d --build --no-deps --wait --wait-timeout 180 index
+docker compose -f docker-compose.yml exec -T index python -m src.worker.replay "$JOB_ID"
+```
+
+Set `JOB_ID` to the failed job UUID before running replay. The replay command only queues the next attempt. Desk's outbox relay must be running to dispatch it. For PDFs, follow the [coverage and publication checks](samebench-index/publication.md#recovery-rules) before counting the replay as successful.
+
 ### Migrate an existing local Gemini index to E5 Base
 
 For the local development database before any transcript turns exist, stop Desk,

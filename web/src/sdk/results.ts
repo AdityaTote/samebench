@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DeskTransport } from "./http";
+import { DeskError, type DeskTransport } from "./http";
 import { sessionResource } from "./sessions";
 import { page, workspacePath } from "./workspaces";
 
@@ -63,6 +63,7 @@ const transcriptPage = page(turn);
 const reportsPage = page(report);
 
 export type Citation = z.infer<typeof citation>;
+export type TranscriptTurn = z.infer<typeof turn>;
 export type Report = z.infer<typeof report>;
 
 export class ResultService {
@@ -91,6 +92,22 @@ export class ResultService {
       transcriptPage,
       { cursor, signal },
     );
+  }
+  async exportTranscript(id: string, signal: AbortSignal) {
+    const turns: TranscriptTurn[] = [];
+    let cursor: string | null = null;
+    do {
+      const result = await this.transcript(id, cursor, signal);
+      if (result.next_cursor !== null && result.next_cursor === cursor) {
+        throw new DeskError(
+          "Transcript pagination did not advance.",
+          "INVALID_RESPONSE",
+        );
+      }
+      turns.push(...result.items);
+      cursor = result.next_cursor;
+    } while (cursor !== null);
+    return { session_id: id, turns };
   }
   workspaceReports(
     workspace: string,

@@ -16,7 +16,7 @@ from pipecat.services.llm_service import FunctionCallParams
 from pipecat.transcriptions.language import Language
 
 from src.agent.pipelines.voice import load_skill
-from src.agent.processors.context import ConfirmedContext
+from src.agent.processors.context import ConfirmedUserAggregator
 from src.agent.processors.playback import Playback
 from src.agent.processors.speech import LanguageManagement, resolve_tts_pace
 from src.agent.prompts.builder import (
@@ -32,7 +32,7 @@ from src.agent.session.repository import SessionRepository
 from src.agent.session.schema import Claim
 from src.agent.session.service import Call
 
-NAMES = ("planning", "explaining", "assessing", "adapting", "discussing")
+NAMES = ("exploring", "explaining", "discussing", "teaching", "practising")
 
 
 def test_skill_catalog_and_core_are_distinct() -> None:
@@ -50,7 +50,7 @@ async def test_skill_tool_returns_only_selected_guidance(name: str) -> None:
     result = AsyncMock()
     params.result_callback = result
     await load_skill(params)
-    result.assert_awaited_once_with({"version": 2, "guidance": SKILLS[name]})
+    result.assert_awaited_once_with({"version": 3, "guidance": SKILLS[name]})
 
 
 @pytest.mark.parametrize("name", [None, "history", "../teacher.md", 42, [], {}])
@@ -90,8 +90,8 @@ def test_long_memory_preserves_current_request_and_valid_json() -> None:
 
 
 def test_prompt_ordering_digest_and_immutability() -> None:
-    assert PROMPT_VERSION == 2
-    assert SKILL_VERSION == 2
+    assert PROMPT_VERSION == 3
+    assert SKILL_VERSION == 3
     assert len(PROMPT_DIGEST) == 16
     assert hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest().startswith(PROMPT_DIGEST)
     teacher_pos = SYSTEM_PROMPT.index("# Samebench Tutor")
@@ -99,7 +99,7 @@ def test_prompt_ordering_digest_and_immutability() -> None:
     evidence_pos = SYSTEM_PROMPT.index("## Evidence, memory and boundaries")
     assert teacher_pos < voice_pos < evidence_pos
     with pytest.raises(TypeError):
-        SKILLS["planning"] = "mutated"  # pyright: ignore[reportIndexIssue]
+        SKILLS["exploring"] = "mutated"  # pyright: ignore[reportIndexIssue]
 
 
 def test_context_serializes_non_json_values_and_truncates_oversized_request() -> None:
@@ -143,27 +143,27 @@ async def test_confirmed_context_does_not_retain_prior_turn_skill_output() -> No
             {
                 "role": "tool",
                 "tool_call_id": "call_1",
-                "content": json.dumps({"version": 2, "guidance": SKILLS["assessing"]}),
+                "content": json.dumps({"version": 3, "guidance": SKILLS["practising"]}),
             },
         ]
     )
     call = Call(repository, claim)
-    playback = Playback(call, lambda _: None)
-    processor = ConfirmedContext(call, retrieval, context, playback, base)
+    playback = Playback(call, lambda _: None, lambda: None)
+    processor = ConfirmedUserAggregator(call, retrieval, context, playback)
+    processor.base = base
     processor.push_frame = AsyncMock()  # type: ignore[method-assign]
 
-    await processor.process_frame(
-        LLMContextUserTurnFrame(text="Quiz me on TTL.", timestamp="2026-12-28T00:00:00Z"),
-        FrameDirection.DOWNSTREAM,
+    await processor.broadcast_frame(
+        LLMContextUserTurnFrame, text="Quiz me on TTL.", timestamp="2026-12-28T00:00:00Z"
     )
     messages = context.get_messages()
     assert len(messages) == 3
-    assert all(SKILLS["assessing"] not in str(msg) for msg in messages)
+    assert all(SKILLS["practising"] not in str(msg) for msg in messages)
     assert messages[0] == {"role": "system", "content": SYSTEM_PROMPT}
     assert messages[-1] == {"role": "user", "content": "Quiz me on TTL."}
 
 
-async def test_confirmed_context_preserves_live_greeting_and_assistant_replies() -> None:
+async def test_confirmed_context_uses_persisted_greeting_and_excludes_unconfirmed_replies() -> None:
     claim = Claim(
         session_id=uuid4(),
         user_id=uuid4(),
@@ -177,7 +177,10 @@ async def test_confirmed_context_preserves_live_greeting_and_assistant_replies()
     repository.append_turn = AsyncMock(return_value=1)  # type: ignore[method-assign]
     retrieval = object.__new__(Retrieval)
     retrieval.history = AsyncMock(  # type: ignore[method-assign]
-        return_value=[{"role": "user", "content": "Basics please."}]
+        return_value=[
+            {"role": "assistant", "content": "What would you like to learn in finance?"},
+            {"role": "user", "content": "Basics please."},
+        ]
     )
     base: list[LLMContextMessage] = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -191,13 +194,13 @@ async def test_confirmed_context_preserves_live_greeting_and_assistant_replies()
         ]
     )
     call = Call(repository, claim)
-    playback = Playback(call, lambda _: None)
-    processor = ConfirmedContext(call, retrieval, context, playback, base)
+    playback = Playback(call, lambda _: None, lambda: None)
+    processor = ConfirmedUserAggregator(call, retrieval, context, playback)
+    processor.base = base
     processor.push_frame = AsyncMock()  # type: ignore[method-assign]
 
-    await processor.process_frame(
-        LLMContextUserTurnFrame(text="Basics please.", timestamp="2026-12-28T00:00:00Z"),
-        FrameDirection.DOWNSTREAM,
+    await processor.broadcast_frame(
+        LLMContextUserTurnFrame, text="Basics please.", timestamp="2026-12-28T00:00:00Z"
     )
     assert context.get_messages()[len(base) :] == [
         {"role": "assistant", "content": "What would you like to learn in finance?"},
@@ -221,23 +224,26 @@ async def test_confirmed_context_preserves_live_greeting_and_assistant_replies()
         {
             "role": "tool",
             "tool_call_id": "c1",
-            "content": json.dumps({"version": 2, "guidance": SKILLS["explaining"]}),
+            "content": json.dumps({"version": 3, "guidance": SKILLS["explaining"]}),
         }
     )
     context.add_message({"role": "assistant", "content": "Cash flow tracks money in and out."})
     context.add_message({"role": "user", "content": "Give an example."})
 
-    await processor.process_frame(
-        LLMContextUserTurnFrame(text="Give an example.", timestamp="2026-12-28T00:00:10Z"),
-        FrameDirection.DOWNSTREAM,
+    retrieval.history.return_value = [
+        {"role": "assistant", "content": "What would you like to learn in finance?"},
+        {"role": "user", "content": "Basics please."},
+        {"role": "user", "content": "Give an example."},
+    ]
+    await processor.broadcast_frame(
+        LLMContextUserTurnFrame, text="Give an example.", timestamp="2026-12-28T00:00:10Z"
     )
     turns = context.get_messages()[len(base) :]
-    assert retrieval.history.await_count == 1
+    assert retrieval.history.await_count == 2
     assert all(SKILLS["explaining"] not in str(msg) for msg in turns)
     assert turns == [
         {"role": "assistant", "content": "What would you like to learn in finance?"},
         {"role": "user", "content": "Basics please."},
-        {"role": "assistant", "content": "Cash flow tracks money in and out."},
         {"role": "user", "content": "Give an example."},
     ]
 

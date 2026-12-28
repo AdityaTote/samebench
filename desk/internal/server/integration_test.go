@@ -647,8 +647,10 @@ func TestDeskIntegration(t *testing.T) {
 		t.Fatalf("insert usage event: %v", err)
 	}
 	_, err = db.Pool.Exec(ctx, `
-		INSERT INTO transcript_turns (session_id, sequence_no, speaker, content, start_ms, end_ms, is_final)
-		VALUES ($1, 1, 'user', 'What is cache-aside?', 0, 1200, true)
+		INSERT INTO transcript_turns (session_id, sequence_no, speaker, content, start_ms, end_ms, is_final, interrupted)
+		VALUES ($1, 1, 'user', 'What is cache-aside?', 0, 1200, true, false),
+		       ($1, 2, 'agent', 'Read from the cache first.', 1500, 2800, true, true),
+		       ($1, 3, 'agent', 'Unsettled draft.', 2800, 3000, false, false)
 	`, endedSess)
 	if err != nil {
 		t.Fatalf("insert turn: %v", err)
@@ -699,6 +701,40 @@ func TestDeskIntegration(t *testing.T) {
 	_ = json.Unmarshal(env.Data, &art)
 	if res.StatusCode != 200 || art.Status != "completed" {
 		t.Fatalf("report must be readable while analysis retries, got %d %+v", res.StatusCode, art)
+	}
+
+	transcriptURL := "/api/v1/sessions/" + endedSess.String() + "/transcript?limit=1"
+	var transcript struct {
+		Items []struct {
+			Sequence    int    `json:"sequence_no"`
+			Speaker     string `json:"speaker"`
+			Content     string `json:"content"`
+			StartMS     int    `json:"start_ms"`
+			EndMS       int    `json:"end_ms"`
+			Interrupted bool   `json:"interrupted"`
+		} `json:"items"`
+		NextCursor *string `json:"next_cursor"`
+	}
+	res, env = doReq("GET", transcriptURL, nil, hdrA)
+	if err := json.Unmarshal(env.Data, &transcript); err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != 200 || len(transcript.Items) != 1 || transcript.Items[0].Speaker != "user" ||
+		transcript.Items[0].Sequence != 1 || transcript.NextCursor == nil || *transcript.NextCursor == "" {
+		t.Fatalf("expected the learner turn and a cursor, got %d %+v", res.StatusCode, transcript)
+	}
+	res, env = doReq("GET", transcriptURL+"&cursor="+*transcript.NextCursor, nil, hdrA)
+	transcript.Items = nil
+	if err := json.Unmarshal(env.Data, &transcript); err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != 200 || len(transcript.Items) != 1 || transcript.NextCursor != nil {
+		t.Fatalf("expected just the settled agent turn, got %d %+v", res.StatusCode, transcript)
+	}
+	reply := transcript.Items[0]
+	if reply.Sequence != 2 || reply.Speaker != "agent" || reply.Content != "Read from the cache first." ||
+		reply.StartMS != 1500 || reply.EndMS != 2800 || !reply.Interrupted {
+		t.Fatalf("unexpected agent turn: %+v", reply)
 	}
 
 	// Cross-account 404 on transcript, artifact, and usage event filter

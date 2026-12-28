@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const origin = process.env.SAMEBENCH_TEST_WEB;
@@ -107,6 +107,28 @@ async function verifyReview(workspaceUrl) {
     .waitFor();
   await review.getByRole("link", { name: "Transcript" }).click();
   await page.getByText("Confirmed fixture turn 01", { exact: true }).waitFor();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download transcript" }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  assert.ok(path);
+  const exported = JSON.parse(await readFile(path, "utf8"));
+  assert.ok(exported.turns.length >= 21);
+  assert.ok(exported.turns.some((turn) => turn.speaker === "user"));
+  const agentTurns = exported.turns.filter((turn) => turn.speaker === "agent");
+  assert.deepEqual(
+    agentTurns.map((turn) => turn.content),
+    ["Confirmed fixture turn 21", "Reconnect fixture reply"],
+  );
+  const [agent, resumedAgent] = agentTurns;
+  assert.ok(agent?.interrupted && agent.citations.length > 0);
+  assert.ok(resumedAgent.start_ms >= agent.end_ms);
+  assert.ok(
+    exported.turns.every(
+      (turn, index) =>
+        index === 0 || turn.sequence_no > exported.turns[index - 1].sequence_no,
+    ),
+  );
   await page.getByRole("button", { name: "Load more turns" }).click();
   const lastTurn = page
     .getByRole("listitem")
@@ -517,6 +539,9 @@ async function verifySessions(workspaceUrl) {
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.getByRole("dialog", { name: "Workspace sources" }).waitFor();
   await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => (window.samebenchPlaybackProgress ?? []).length > 0,
+  );
   await page.evaluate(() => window.samebenchTestChannel.close());
   await page.getByText("Reconnecting…", { exact: true }).waitFor();
   await capture("reconnecting", page, true);
@@ -544,13 +569,16 @@ async function verifySessions(workspaceUrl) {
   const progress = await page.evaluate(
     () => window.samebenchPlaybackProgress ?? [],
   );
+  assert.ok(progress.length > 0, "Expected a confirmed RTP playback boundary");
   assert.ok(
     progress.every(
       (item) =>
         item.type === "playback.progress" &&
         typeof item.response_id === "string" &&
         Number.isInteger(item.segment) &&
-        item.segment > 0,
+        item.segment > 0 &&
+        Number.isInteger(item.ssrc) &&
+        Number.isInteger(item.rtp_timestamp),
     ),
   );
   await page.getByRole("link", { name: "Session details" }).click();

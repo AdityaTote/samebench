@@ -32,12 +32,11 @@ endpoints require the configured probe or metrics bearer token.
 - Silero VAD and Indic Smart Turn → Sarvam realtime `saaras:v4` with manual
   endpointing → scoped teaching context and tools → `sarvam-105b-conversations`
   → Sarvam `bulbul:v4-flash` WebSocket synthesis.
-- Pipecat handles RTVI readiness. Custom candidate playback messages use
-  `playback.segment` (response_id, segment, text), `playback.progress`
-  (response_id, segment), `playback.cancel` (response_id), and
-  `call.hangup` (request_id). Tutor only persists acknowledged agent text.
-  Browser audio/segment correlation and actual heard-playback verification remain
-  rollout gates; a local data-channel handshake alone cannot establish them.
+- Pipecat handles RTVI readiness. Tutor flushes sentence-sized synthesis contexts,
+  sends RTP-correlated `playback.segment` boundaries and commits only browser
+  `playback.progress` acknowledgements with matching RTP evidence. Each response
+  is extended incrementally under a stable UUID. See the [control contract](../docs/samebench-tutor/api.md).
+  Deploy the updated web client together with Tutor.
 - On closure the shared transaction settles the connected duration, seals dialogue
   and inserts the Recall completion envelope. Desk's relay requires completion
   routing; Recall receives and schedules its three independent jobs.
@@ -48,12 +47,14 @@ Run `uv run ruff format --check .`, `uv run ruff check .`,
 `uv run pyright`, and `uv run pytest`. To enable the isolated integration cases,
 provide `TUTOR_TEST_DATABASE_URL` for a disposable migrated database,
 `TUTOR_TEST_INDIC_MODEL` for the local ONNX file, and `TUTOR_TEST_WEBRTC=1`
-for a local UDP peer handshake. Tests use fixture provider credentials at
+for a local UDP peer handshake. Set `EMBEDDING_MODEL_PATH` to the local E5 Base
+directory (normally `../index/models/e5-base` when testing from `tutor/`) for
+the startup/readiness test. Tests use fixture provider credentials at
 construction and never make billable speech or model calls.
 
 The local tests validate grant verification, session claim races, reconnect,
 duration settlement, SDK construction and offer/answer, operations and
-completion routing. Live Sarvam calls, the browser SDK's confirmed playback,
-real-network TURN and qualitative teaching/retrieval evaluation still require
+completion routing. The isolated Chromium fixture verifies RTP-correlated playback with synthetic audio.
+Live Sarvam calls, real-network TURN and qualitative teaching/retrieval evaluation still require
 authorized end-to-end testing. Query embedding token metering depends on an
 actual provider measurement.

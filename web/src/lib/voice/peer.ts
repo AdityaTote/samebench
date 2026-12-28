@@ -9,6 +9,9 @@ const message = z.object({
   id: z.string().optional(),
   response_id: z.string().optional(),
   segment: z.number().int().positive().optional(),
+  ssrc: z.number().int().min(0).max(0xffffffff).optional(),
+  rtp_timestamp: z.number().int().min(0).max(0xffffffff).optional(),
+  start_rtp_timestamp: z.number().int().min(0).max(0xffffffff).optional(),
   message: z.object({ type: z.string() }).optional(),
   status: z.string().optional(),
   duration_seconds: z.number().int().nonnegative().optional(),
@@ -46,6 +49,18 @@ export function waitForEvent(
   });
 }
 
+type PlaybackBoundary = {
+  responseId: string;
+  segment: number;
+  ssrc: number;
+  timestamp: number;
+  startTimestamp: number;
+};
+
+export function reachedRtpBoundary(observed: number, target: number) {
+  return Number.isInteger(observed) && (observed - target) >>> 0 < 0x80000000;
+}
+
 export class VoicePeer {
   private readonly connection = new RTCPeerConnection({
     iceServers: stun.length ? [{ urls: stun }] : [],
@@ -58,7 +73,10 @@ export class VoicePeer {
   private botReady = false;
   private established = false;
   private audioBlocked = false;
-  private pendingPlayback?: { responseId: string; segment: number };
+  private readonly pendingPlayback: PlaybackBoundary[] = [];
+  private playbackPoll?: ReturnType<typeof setInterval>;
+  private audioReceiver?: RTCRtpReceiver;
+  private readonly activeSince = new Map<number, number>();
   private readonly ackedSegments = new Map<string, number>();
   private readonly cancelledResponses = new Set<string>();
   private readonly readyId = crypto.randomUUID();
@@ -73,6 +91,17 @@ export class VoicePeer {
     const { signal } = this.events;
     this.audio.autoplay = true;
     this.audio.srcObject = this.remote;
+    for (const event of [
+      "pause",
+      "waiting",
+      "ended",
+      "emptied",
+      "volumechange",
+    ]) {
+      this.audio.addEventListener(event, () => this.activeSince.clear(), {
+        signal,
+      });
+    }
     this.audio.addEventListener("playing", () => this.flushPlaybackProgress(), {
       signal,
     });
@@ -85,8 +114,9 @@ export class VoicePeer {
       this.connection.addTrack(track, stream);
     this.connection.addEventListener(
       "track",
-      ({ track }) => {
+      ({ track, receiver }) => {
         if (track.kind !== "audio") return;
+        this.audioReceiver = receiver;
         this.remote.addTrack(track);
         void this.play();
       },
@@ -110,6 +140,7 @@ export class VoicePeer {
       () => {
         this.sendPing();
         this.ping = setInterval(() => this.sendPing(), 1000);
+        this.playbackPoll = setInterval(() => this.flushPlaybackProgress(), 20);
         this.channel.send(
           JSON.stringify({
             label: "rtvi-ai",
@@ -151,9 +182,18 @@ export class VoicePeer {
           if (
             data.type === "playback.segment" &&
             data.response_id &&
-            data.segment !== undefined
+            data.segment !== undefined &&
+            data.ssrc !== undefined &&
+            data.rtp_timestamp !== undefined &&
+            data.start_rtp_timestamp !== undefined
           ) {
-            this.queuePlaybackProgress(data.response_id, data.segment);
+            this.queuePlaybackProgress({
+              responseId: data.response_id,
+              segment: data.segment,
+              ssrc: data.ssrc,
+              timestamp: data.rtp_timestamp,
+              startTimestamp: data.start_rtp_timestamp,
+            });
           }
         } catch {
           // Ignore non-protocol data.
@@ -169,77 +209,82 @@ export class VoicePeer {
       const oldest = this.cancelledResponses.values().next().value;
       if (oldest) this.cancelledResponses.delete(oldest);
     }
-    if (this.pendingPlayback?.responseId === responseId) {
-      this.pendingPlayback = undefined;
+    for (let i = this.pendingPlayback.length - 1; i >= 0; i--) {
+      if (this.pendingPlayback[i].responseId === responseId)
+        this.pendingPlayback.splice(i, 1);
     }
   }
 
-  private queuePlaybackProgress(responseId: string, segment: number) {
-    if (this.cancelledResponses.has(responseId)) return;
-    const acked = this.ackedSegments.get(responseId) ?? 0;
-    if (segment <= acked) return;
+  private queuePlaybackProgress(boundary: PlaybackBoundary) {
+    if (this.cancelledResponses.has(boundary.responseId)) return;
+    if (boundary.segment <= (this.ackedSegments.get(boundary.responseId) ?? 0))
+      return;
     if (
-      this.pendingPlayback?.responseId === responseId &&
-      segment <= this.pendingPlayback.segment
+      this.pendingPlayback.some(
+        (item) =>
+          item.responseId === boundary.responseId &&
+          item.segment === boundary.segment,
+      )
     )
       return;
-    this.pendingPlayback = { responseId, segment };
+    this.pendingPlayback.push(boundary);
     this.flushPlaybackProgress();
   }
 
   private flushPlaybackProgress() {
-    const pending = this.pendingPlayback;
-    if (!pending) return;
-    if (this.cancelledResponses.has(pending.responseId)) {
-      console.debug("[voice] playback.progress skipped: response_cancelled", {
-        responseId: pending.responseId,
-        segment: pending.segment,
-      });
-      this.pendingPlayback = undefined;
-      return;
-    }
     if (
       this.channel.readyState !== "open" ||
       this.audioBlocked ||
       this.audio.paused ||
-      this.audio.ended
+      this.audio.ended ||
+      this.audio.muted ||
+      this.audio.volume === 0 ||
+      this.connection.connectionState !== "connected"
     ) {
-      console.debug("[voice] playback.progress deferred", {
-        responseId: pending.responseId,
-        segment: pending.segment,
-        channelState: this.channel.readyState,
-        audioBlocked: this.audioBlocked,
-        audioPaused: this.audio.paused,
-        audioEnded: this.audio.ended,
-      });
+      this.activeSince.clear();
       return;
     }
-    const acked = this.ackedSegments.get(pending.responseId) ?? 0;
-    if (pending.segment <= acked) {
-      this.pendingPlayback = undefined;
-      return;
+    const sources = this.audioReceiver?.getSynchronizationSources() ?? [];
+    for (const source of sources) {
+      if (
+        Number.isInteger(source.rtpTimestamp) &&
+        !this.activeSince.has(source.source)
+      )
+        this.activeSince.set(source.source, source.rtpTimestamp);
     }
-    try {
-      this.channel.send(
-        JSON.stringify({
-          type: "playback.progress",
-          response_id: pending.responseId,
-          segment: pending.segment,
-        }),
-      );
+    while (this.pendingPlayback.length) {
+      const pending = this.pendingPlayback[0];
+      const source = sources.find((item) => item.source === pending.ssrc);
+      const since = this.activeSince.get(pending.ssrc);
+      if (
+        since === undefined ||
+        !reachedRtpBoundary(pending.startTimestamp, since)
+      )
+        return;
+      if (
+        !source ||
+        !reachedRtpBoundary(source.rtpTimestamp, pending.timestamp)
+      )
+        return;
+      try {
+        this.channel.send(
+          JSON.stringify({
+            type: "playback.progress",
+            response_id: pending.responseId,
+            segment: pending.segment,
+            ssrc: pending.ssrc,
+            rtp_timestamp: source.rtpTimestamp,
+          }),
+        );
+      } catch {
+        return;
+      }
       this.ackedSegments.set(pending.responseId, pending.segment);
       if (this.ackedSegments.size > 64) {
         const oldest = this.ackedSegments.keys().next().value;
         if (oldest) this.ackedSegments.delete(oldest);
       }
-      this.pendingPlayback = undefined;
-    } catch (error) {
-      console.warn("[voice] playback.progress send failed", {
-        responseId: pending.responseId,
-        segment: pending.segment,
-        error: error instanceof Error ? error.name : "unknown",
-      });
-      // Retry on the next audio event or segment while the channel stays open.
+      this.pendingPlayback.shift();
     }
   }
 
@@ -335,13 +380,15 @@ export class VoicePeer {
   }
 
   quiet() {
+    this.flushPlaybackProgress();
     this.audio.pause();
   }
 
   dispose() {
     this.events.abort();
     clearInterval(this.ping);
-    this.pendingPlayback = undefined;
+    clearInterval(this.playbackPoll);
+    this.pendingPlayback.length = 0;
     this.ackedSegments.clear();
     this.cancelledResponses.clear();
     this.quiet();

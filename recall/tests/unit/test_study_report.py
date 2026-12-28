@@ -53,6 +53,48 @@ def test_study_report_deduplicates_bullets_and_verifies_refs() -> None:
     assert verified[0].source_id == valid_src
 
 
+def test_detailed_notes_normalizes_double_escaped_newlines() -> None:
+    escaped = "## Inference Layer\\n- **Scope**: Applied AI\\n\\n## KV Cache\\n- Local memory"
+    report = StudyReportOutput(
+        title="Inference",
+        summary="Covered inference basics.",
+        detailed_notes_md=escaped,
+    )
+    assert report.detailed_notes_md == (
+        "## Inference Layer\n- **Scope**: Applied AI\n\n## KV Cache\n- Local memory"
+    )
+
+    with_real_newlines = "## Formatting\n- Use `\\n` to start a new line."
+    unchanged_real = StudyReportOutput(
+        title="Formatting",
+        summary="Covered newline escape.",
+        detailed_notes_md=with_real_newlines,
+    )
+    assert unchanged_real.detailed_notes_md == with_real_newlines
+
+    single_line_literal = "Use `\\n` to separate lines in strings."
+    unchanged_literal = StudyReportOutput(
+        title="Escapes",
+        summary="Covered string literals.",
+        detailed_notes_md=single_line_literal,
+    )
+    assert unchanged_literal.detailed_notes_md == single_line_literal
+
+    crlf_escaped = StudyReportOutput(
+        title="CRLF",
+        summary="Covered escaped CRLF.",
+        detailed_notes_md="## Heading\\r\\n- Bullet\\r\\n\\r\\nBody",
+    )
+    assert crlf_escaped.detailed_notes_md == "## Heading\n- Bullet\n\nBody"
+
+    empty_notes = StudyReportOutput(
+        title="Short",
+        summary="No notes.",
+        detailed_notes_md=None,
+    )
+    assert empty_notes.detailed_notes_md is None
+
+
 def test_chunk_turns_splits_at_turn_boundaries() -> None:
     turns = [
         TranscriptTurnRecord(

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from src.config import Settings
 from src.core.storage import Storage
 from src.worker.error import IngestionError, LostLease
+from src.worker.extraction.checkpoints import PdfCheckpoints
 from src.worker.extraction.render import render_snapshot
 from src.worker.extraction.router import acquire_youtube, extract, is_youtube_url
 from src.worker.extraction.web import SnapshotMetadata, download
@@ -23,7 +24,8 @@ from src.worker.indexing.repository import Publication
 from src.worker.repository import Repository, fail_or_retry
 from src.worker.schema import PROFILE, Claim
 
-MANIFEST_BYTES = 32 * 1024 * 1024
+MANIFEST_BYTES = 128 * 1024 * 1024
+STANDARD_MANIFEST_BYTES = 32 * 1024 * 1024
 
 
 class Ingestion:
@@ -153,6 +155,11 @@ class Ingestion:
         await self.repository.stage(claim, "acquisition")
         content, mime, url, snapshot = await self.acquire(claim)
         await self.repository.stage(claim, "extraction")
+        pdf_checkpoints = (
+            PdfCheckpoints(self.repository, self.storage, claim, content)
+            if revision.input_kind != "paste" and b"%PDF-" in content[:1024]
+            else None
+        )
         extraction = await extract(
             content,
             mime,
@@ -165,6 +172,8 @@ class Ingestion:
             legacy_office=self.config.legacy_office,
             speech_model=self.config.speech_model,
             youtube=revision.input_kind == "url" and is_youtube_url(revision.original_url),
+            load_pdf_batch=pdf_checkpoints.load if pdf_checkpoints else None,
+            save_pdf_batch=pdf_checkpoints.save if pdf_checkpoints else None,
         )
         await self.repository.record_extraction(claim, extraction)
         if extraction.coverage != "complete":
@@ -184,7 +193,10 @@ class Ingestion:
         )
         await self.repository.stage(claim, "enrichment")
         raw = manifest.model_dump_json().encode()
-        if len(raw) > MANIFEST_BYTES:
+        limit = (
+            MANIFEST_BYTES if extraction.mime_type == "application/pdf" else STANDARD_MANIFEST_BYTES
+        )
+        if len(raw) > limit:
             raise IngestionError("MANIFEST_TOO_LARGE", "Split the source into smaller documents.")
         key = await self.storage.put_artifact(claim.artifact_key("manifest"), raw)
         await self.publication.pin(claim, "manifest", key, len(raw))

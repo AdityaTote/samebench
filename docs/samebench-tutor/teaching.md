@@ -1,29 +1,37 @@
 # Teaching, retrieval and memory
 
-[Tutor](README.md) / Lesson behavior
+[Tutor](README.md) / Conversational and lesson behavior
 
-Start from the learner’s goal and prior knowledge. If either is unclear, ask one useful question. Break the topic into parts, explain one idea, give an example and ask for a prediction. A correct prediction with a reason can justify moving on. An uncertain response calls for a smaller example or another explanation.
+Follow the learner's lead. Samebench Tutor acts as an intelligent, approachable learning companion over the learner's uploaded materials—answering direct questions directly, discussing ideas and trade-offs like a peer, listening when the learner explains their understanding, and switching into structured step-by-step teaching or practice only when the learner wants it.
 
-## Prompt assembly and teaching skills (v2)
+## Prompt assembly and conversational capabilities (v3)
 
 `tutor/src/agent/prompts/builder.py` loads immutable Markdown instructions once at import time:
 
-- **System message (`SYSTEM_PROMPT`)** concatenates `teacher.md`, `voice.md`, and `evidence.md` in deterministic order and exposes `PROMPT_VERSION` (`2`) and `PROMPT_DIGEST` (first 16 hex chars of SHA-256) for evaluation tracking. Detailed skill guides stay out of the base message.
+- **System message (`SYSTEM_PROMPT`)** concatenates `teacher.md`, `voice.md`, and `evidence.md` in deterministic order and exposes `PROMPT_VERSION` (`3`) and `PROMPT_DIGEST` (first 16 hex chars of SHA-256) for evaluation tracking. Core personality, user-led intent routing, voice-first speech style (including English/Hindi/Hinglish adaptation), and grounding/safety rules live here. Specialized capability guides stay out of the base message.
 - **Learner context (`learner_context`)** builds a separate `user`-role JSON message prefixed with `Learner context (data): ` using an explicit key allowlist prioritized from the current call (`initial_instruction`, `preferred_language`, `preferences`, `through_seq`, revisions, title, objective, `state_md`) down to older notes (`custom_instructions`, `learning_state_md`, `notes_md`, `memory_md`). It enforces a 14,000-character limit while keeping valid JSON, preserving the tail of `state_md`, marking omissions with `truncated: true`, and using `default=str` for non-JSON-native values.
-- **On-demand skills (`SKILLS`, `SKILL_VERSION = 2`)** expose an immutable `MappingProxyType` allowlist of five Markdown guides under `tutor/src/agent/prompts/skills/`: `planning`, `explaining`, `assessing`, `adapting`, and `discussing`. The `load_skill` tool returns `{"version": 2, "guidance": ...}` for exact allowlisted names and `{"error": "INVALID_SKILL"}` otherwise—never opening model-supplied paths.
+- **On-demand capabilities (`SKILLS`, `SKILL_VERSION = 3`)** expose an immutable `MappingProxyType` allowlist of five Markdown guides under `tutor/src/agent/prompts/skills/`: `exploring`, `explaining`, `discussing`, `teaching`, and `practising`. These are dynamically selectable options—not sequential stages—and are skipped for routine replies, direct facts, simple clarifications, and straightforward source lookups. The `load_skill` tool returns `{"version": 3, "guidance": ...}` for exact allowlisted names and `{"error": "INVALID_SKILL"}` otherwise—never opening model-supplied paths.
 
-Because `ConfirmedContext` rebuilds message history from the base pair and confirmed database turns on every fresh learner turn, skill tool results apply to the active turn and do not remain injected into subsequent requests. See [Voice lesson evaluation](evaluation.md) for the 18-case synthetic evaluation rubric.
+| Capability | Replaces / evolves | When selected |
+| --- | --- | --- |
+| `exploring` | New (absorbs non-curriculum direction-finding from `planning`) | Thinking aloud, brainstorming, curiosity, mapping a rough idea, narrowing an open direction |
+| `explaining` | `explaining` + explanation/representation-repair half of `adapting` | Mental models, worked examples, skipping familiar steps, switching angle, explanation-only requests |
+| `discussing` | `discussing` (sharpened peer-level tone) | Opinions, trade-offs, architecture/design debates, honest pushback without sycophancy |
+| `teaching` | Opt-in structured half of `planning` + pacing/prerequisite half of `adapting` | Explicit requests for step-by-step learning, chapters from scratch, or guided pacing |
+| `practising` | `assessing` | Quizzes, recall, viva prep, applied scenarios, or evaluating a user's teach-back explanation |
+
+Because `ConfirmedUserAggregator` rebuilds message history from the base pair and confirmed database turns on every fresh learner turn, skill tool results apply to the active turn and do not remain injected into subsequent requests. See [Voice lesson evaluation](evaluation.md) for the 18-case lesson rubric and the 14-case conversational companion scenario suite.
 
 Known runtime boundaries outside the prompt layer:
-- `LanguageManagement` in `tutor/src/agent/processors/speech.py` currently matches English switch phrasing (`explain|speak|reply|answer|teach|continue in <language>`).
-- `Memory.update` in `tutor/src/agent/retrieval/memory.py` currently requires English wording (`remember`, `save`, `note that`) in the latest final user turn before persisting an explicit correction.
-- The 14,000-character context budget is a character cap, not a tokenizer-accurate token budget.
+- `LanguageManagement` in `tutor/src/agent/processors/speech.py` distinguishes conversational style (including `hinglish`) from provider BCP-47 language codes: Hinglish keeps STT in auto-detect codemix mode (`language=None`) while setting TTS to `hi-IN`. Explicit switches in English, Romanized Hindi, Hinglish, and Devanagari Hindi are supported. On reconnect, Tutor restores the latest explicit switch from confirmed learner turns; otherwise the profile preference and automatic recognition apply.
+- `Memory.update` in `tutor/src/agent/retrieval/memory.py` supports explicit persistent requests across English, Romanized Hindi, Hinglish, and Devanagari Hindi while rejecting negations, temporary session-only phrasing, and non-matching substrings.
+- The 14,000-character context budget in `builder.py` is supplemented at inference time by `ContextBudgetManager` (`tutor/src/agent/prompts/budget.py`) and `BudgetedSarvamLLMService` (`tutor/src/agent/providers/sarvam_llm.py`), enforcing the configurable 32,000-token window (`2,048` output reservation, `3,452` safety margin, `26,500` effective input limit) via conservative UTF-8 byte-aware estimation until a verified local `tokenizer.json` is configured via `llm_tokenizer_path`.
 
 ## Teaching tools
 
 | Tool | Purpose | Authorized result |
 | --- | --- | --- |
-| `load_skill(skill_name)` | Choose a teaching technique | Versioned guidance for planning, explaining, assessing, adapting or discussing |
+| `load_skill(skill_name)` | Choose a conversational capability | Versioned guidance for exploring, explaining, discussing, teaching or practising |
 | `get_sources()` | Check an upload mid-call | Current workspace catalog, processing stage and active revision |
 | `retrieve_knowledge(query, source_ids?)` | Explain or verify material | Relevant passages with title, version and location |
 | `retrieve_memory(query, scope?)` | Recover earlier context | Relevant session, workspace or general notes within the admitted scope |
@@ -40,6 +48,6 @@ Derive identity from the admitted session. Treat tool arguments, retrieved passa
 
 ## Context budget
 
-For a proposed 32,000-token window, reserve 4,000 tokens for instructions and tools, 3,500 for preferences and memory, 6,000 for recent turns, 2,000 for teaching skills and 7,000 for evidence and tool activity. That leaves 9,500 tokens for output and variation. Measure using the selected tokenizer, especially for mixed languages and code.
+The default effective input limit is 26,500 estimated tokens after reserving 2,048 for output and 3,452 for estimation error. The section targets guide reductions inside that limit. Compaction works on an inference-only copy: it removes old dialogue and superseded evidence, keeps current tool calls with their results, and preserves the full current request. It does not change the stored transcript or the compact Markdown checkpoint.
 
-Drop superseded evidence first. Summarize older completed exchanges before reaching the limit. Preserve the current question, recent confirmed dialogue and pending tool calls with their matching results. Save the full transcript separately from the compact Markdown checkpoint. See [Recall’s learning record](../samebench-recall/memory.md).
+Tutor retries a context-limit rejection while opening the stream at most once with a tighter input budget. If the required context cannot fit, Tutor asks the learner to narrow the request in the active language through normal synthesis and playback confirmation. A context error from an open stream never replays the inference or appends a second answer after output has begun.

@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 
 from src.worker.extraction.render import render_snapshot
-from src.worker.extraction.router import run_parser
+from src.worker.extraction.router import pdf_page_count, run_parser, run_pdf_batch
 from src.worker.extraction.web import SnapshotMetadata
 
 try:
@@ -16,6 +16,11 @@ try:
     from pptx import Presentation
 except ImportError:
     pytest.skip("Requires the document parser extras", allow_module_level=True)
+
+try:
+    import pypdfium2  # pyright: ignore[reportMissingTypeStubs]
+except ImportError:
+    pypdfium2 = None
 
 TESSDATA = Path(os.environ["INDEX_TEST_TESSDATA"]) if "INDEX_TEST_TESSDATA" in os.environ else None
 PDF_MODELS = (
@@ -179,3 +184,22 @@ async def test_browser_render_and_bridge_in_sandbox() -> None:
         )
     assert b"rendered-from-bridge" in rendered
     assert "https://example.com/app.js" in requested
+
+
+@pytest.mark.skipif(
+    PDF_MODELS is None or TESSDATA is None or pypdfium2 is None,
+    reason="Requires offline PDF assets",
+)
+async def test_pdf_range_preserves_original_page_in_sandbox() -> None:
+    assert PDF_MODELS is not None and pypdfium2 is not None
+    with pypdfium2.PdfDocument(sample_pdf()) as source, pypdfium2.PdfDocument.new() as document:
+        document.import_pages(source)  # pyright: ignore[reportUnknownMemberType]
+        document.import_pages(source)  # pyright: ignore[reportUnknownMemberType]
+        raw = io.BytesIO()
+        document.save(raw)  # pyright: ignore[reportUnknownMemberType]
+    content = raw.getvalue()
+    assert await pdf_page_count(content, PDF_MODELS, TESSDATA) == 2
+    output = await run_pdf_batch(content, None, 2, 2, pdf_models=PDF_MODELS, tessdata=TESSDATA)
+    assert output.coverage == "complete"
+    assert output.blocks
+    assert all(block.location.page == 2 for block in output.blocks)

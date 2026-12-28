@@ -10,6 +10,7 @@ from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pydantic import SecretStr
 
 from src.agent.pipelines.voice import build_voice
+from src.agent.retrieval.memory import Memory, MemoryPatch
 from src.agent.retrieval.service import Retrieval, SearchArgs
 from src.agent.session.repository import SessionRepository
 from src.agent.session.schema import CallError, Claim, Grant
@@ -132,7 +133,13 @@ async def test_claim_reconnect_and_finish():
         )
         with pytest.raises(CallError, match="GRANT_SCOPE_MISMATCH"):
             await repository.claim(token.model_copy(update={"sub": other_user}))
-        await repository.append_turn(first, "user", "What is TTL?", 100, 100)
+        learner_text = "Explain in Hinglish. Remember that worked examples help."
+        await repository.append_turn(first, "user", learner_text, 4600, 5500)
+        patch = MemoryPatch(scope="workspace", patch="worked examples help", expected_revision=0)
+        memory = Memory(repository)
+        assert await memory.update(first, patch)
+        assert not await memory.update(first, patch)
+        assert not await memory.update(first, patch.model_copy(update={"expected_revision": 1}))
         await repository.release(first, 5)
         with pytest.raises(CallError, match="LEASE_LOST"):
             await repository.checkpoint(first, 6)
@@ -145,8 +152,27 @@ async def test_claim_reconnect_and_finish():
             )
         second = await repository.claim(token.model_copy(update={"jti": replacement}))
         assert second.duration == 5 and second.budget == first.budget
+        assert second.reconnecting
+        assert not await retrieval.history(second)
+        assert await retrieval.session_language(second) == "hinglish"
+        assert Call(repository, second).offset_ms() == 5500
         await repository.activate(second)
-        sequence = await repository.append_turn(second, "agent", "Time to live.", 5000, 5000)
+        turn_id = uuid4()
+        sequence = await repository.save_confirmed_agent(
+            second, turn_id, "Time to live.", 5500, 5600, []
+        )
+        assert (
+            await repository.save_confirmed_agent(
+                second, turn_id, "Time to live. It expires.", 5500, 6000, []
+            )
+            == sequence
+        )
+        assert (
+            await repository.save_confirmed_agent(
+                second, turn_id, "Time to live. It expires.", 5500, 6000, []
+            )
+            == sequence
+        )
         await repository.mark_interrupted(second, sequence)
         await repository.meter(
             second, f"fixture:{session}", "tts_audio", "bulbul:v4-flash", 0.5, "seconds"
@@ -178,13 +204,21 @@ async def test_claim_reconnect_and_finish():
                 )
                 == 1
             )
-            assert (
-                await conn.fetchval(
-                    "SELECT count(*) FROM transcript_turns WHERE session_id=$1 AND is_final",
-                    session,
-                )
-                == 2
+            rows = await conn.fetch(
+                "SELECT sequence_no,speaker,content,interrupted FROM transcript_turns "
+                "WHERE session_id=$1 AND is_final ORDER BY sequence_no",
+                session,
             )
+            assert [tuple(row) for row in rows] == [
+                (1, "user", learner_text, False),
+                (2, "agent", "Time to live. It expires.", True),
+            ]
+            checkpoint = await conn.fetchrow(
+                "SELECT through_seq,state_md FROM session_memory WHERE session_id=$1",
+                session,
+            )
+            assert checkpoint and checkpoint["through_seq"] == 2
+            assert "agent: Time to live." in checkpoint["state_md"]
         abandoned, abandoned_grant = uuid4(), uuid4()
         async with pool.acquire() as conn:
             await conn.execute(

@@ -3,12 +3,14 @@
 import { FileText, NotebookPen } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Failure } from "@/components/ui";
 import { ViewLinks } from "@/components/view-links";
 import { useReview, useTranscript, useWorkspaceReports } from "@/hooks/results";
 import { formatDuration } from "@/hooks/sessions";
+import { useSDK } from "@/providers/services";
 import type { Citation, Report } from "@/sdk/results";
 import { type Session, sessionPath } from "@/sdk/sessions";
 
@@ -151,6 +153,40 @@ function ReportReader({ report, notes }: { report: Report; notes: boolean }) {
 function Transcript({ workspace, id }: { workspace: string; id: string }) {
   const query = useTranscript(workspace, id);
   const turns = query.data?.pages.flatMap((page) => page.items);
+  const { results } = useSDK();
+  const controller = useRef<AbortController | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  async function exportTranscript() {
+    if (controller.current) return;
+    const work = new AbortController();
+    controller.current = work;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const transcript = await results.exportTranscript(id, work.signal);
+      work.signal.throwIfAborted();
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(transcript, null, 2)], {
+          type: "application/json",
+        }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `transcript-${id}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (!work.signal.aborted) setExportError(error);
+    } finally {
+      if (controller.current === work) {
+        controller.current = null;
+        if (!work.signal.aborted) setExporting(false);
+      }
+    }
+  }
   return (
     <section className="grid gap-4" aria-labelledby="transcript-title">
       <h2 id="transcript-title" className="sr-only">
@@ -159,6 +195,19 @@ function Transcript({ workspace, id }: { workspace: string; id: string }) {
       {query.isPending && <output>Loading transcript…</output>}
       {turns?.length === 0 && (
         <p className="muted">No confirmed dialogue was recorded.</p>
+      )}
+      {turns && turns.length > 0 && (
+        <button
+          className="button secondary justify-self-start"
+          type="button"
+          disabled={exporting}
+          onClick={() => void exportTranscript()}
+        >
+          {exporting ? "Exporting…" : "Download transcript"}
+        </button>
+      )}
+      {exportError != null && (
+        <Failure error={exportError} retry={() => void exportTranscript()} />
       )}
       {turns && turns.length > 0 && (
         <ol className="grid gap-6">
@@ -249,7 +298,7 @@ export function SessionReview({
         </p>
       )}
       {view === "transcript" ? (
-        <Transcript workspace={workspace} id={id} />
+        <Transcript key={id} workspace={workspace} id={id} />
       ) : (
         <>
           {artifact && (

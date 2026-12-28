@@ -17,12 +17,22 @@ class Call:
         self.lock = asyncio.Lock()
         self.reason: str | None = None
         self.frozen_duration: int | None = None
+        self.frozen_offset_ms: int | None = None
 
     def duration(self) -> int:
         if self.frozen_duration is not None:
             return self.frozen_duration
         elapsed = 0 if self.connected_at is None else time.monotonic() - self.connected_at
         return min(self.claim.budget, self.claim.duration + int(elapsed))
+
+    def offset_ms(self) -> int:
+        if self.frozen_offset_ms is not None:
+            return self.frozen_offset_ms
+        elapsed = 0 if self.connected_at is None else time.monotonic() - self.connected_at
+        return max(
+            self.claim.transcript_offset_ms,
+            min(self.claim.budget * 1000, self.claim.duration * 1000 + int(elapsed * 1000)),
+        )
 
     async def activate(self) -> None:
         async with self.lock:
@@ -34,6 +44,7 @@ class Call:
 
     def stop(self, reason: str | None = None) -> None:
         if not self.stopped.is_set():
+            self.frozen_offset_ms = self.offset_ms()
             self.frozen_duration = self.duration()
             self.reason = reason
             self.stopped.set()

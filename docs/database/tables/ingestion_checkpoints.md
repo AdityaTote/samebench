@@ -4,7 +4,7 @@
 
 **One row represents** one accepted batch within a job, stage and manifest.
 
-Checkpoints let a replacement worker reuse verified work. A stage name alone cannot distinguish which embedding batches already committed.
+Checkpoints let a replacement worker reuse verified work across extraction and embedding attempts.
 
 - **Writers**  Index.
 - **Readers**  Index and recovery process.
@@ -28,6 +28,8 @@ Checkpoints let a replacement worker reuse verified work. A stage name alone can
 For job J1, stage `embedding`, manifest M7 and batch B3, persist the staged [chunks](chunks.md) and the checkpoint together. If B4 times out, match M7, fingerprints and IDs before reusing B3.
 
 Changing the attempt alone should not invalidate a successful checkpoint. Including the attempt in the primary key would lose that property. A private artifact must finish uploading before its reference becomes durable. Failed transactions can leave unreferenced objects for later cleanup.
+
+PDF extraction uses `stage='extraction'` and inclusive page ranges such as `1-32` as batch IDs. The manifest ID includes the extractor version and digest of the exact PDF bytes. The checkpoint stores the verified private S3 reference and ordered evidence block IDs. An empty ID list can represent a verified blank range. Retries validate the artifact digest, requested range, complete coverage and accepted IDs before reuse.
 
 ## Database rules
 

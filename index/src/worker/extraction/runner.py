@@ -1,5 +1,7 @@
 """Process entry helpers for the sandboxed extractors."""
 
+import csv
+import io
 import resource
 import subprocess
 import sys
@@ -11,6 +13,27 @@ from src.worker.extraction.web import SnapshotMetadata
 
 MAX_INPUT = 100 * 1024 * 1024
 MAX_OUTPUT = 8 * 1024 * 1024
+
+
+def ocr_lines(
+    tsv: str, *, minimum_confidence: float | None = None
+) -> tuple[list[list[tuple[str, int, int, int, int]]], bool]:
+    lines: dict[tuple[str, str, str], list[tuple[str, int, int, int, int]]] = {}
+    uncertain = False
+    for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
+        text = row["text"].strip()
+        if row["level"] != "5" or not text:
+            continue
+        left, top, wide, high = (int(row[key]) for key in ("left", "top", "width", "height"))
+        if wide <= 0 or high <= 0:
+            continue
+        confidence = float(row["conf"])
+        uncertain |= confidence < 60
+        if minimum_confidence is not None and confidence < minimum_confidence:
+            continue
+        group = (row["block_num"], row["par_num"], row["line_num"])
+        lines.setdefault(group, []).append((text, left, top, left + wide, top + high))
+    return list(lines.values()), uncertain
 
 
 def limit_resources(memory_mib: int | None, seconds: int) -> None:

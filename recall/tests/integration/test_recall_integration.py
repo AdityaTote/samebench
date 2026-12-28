@@ -61,6 +61,7 @@ class FixtureLLM:
         self._source_id = source_id
         self._fail_analysis = fail_analysis
         self.calls = 0
+        self.dialogues: dict[str, str] = {}
 
     async def complete_json(
         self,
@@ -74,6 +75,7 @@ class FixtureLLM:
     ) -> LLMResult:
         self.calls += 1
         if "study report synthesizer" in system_prompt:
+            self.dialogues["synthesis"] = user_content
             body = {
                 "title": "Cache-aside and stale reads",
                 "description": "A concise recap of stale reads.",
@@ -89,6 +91,7 @@ class FixtureLLM:
                 ],
             }
         else:
+            self.dialogues["analysis"] = user_content
             if self._fail_analysis:
                 from src.worker.error import PermanentTaskError
 
@@ -384,7 +387,8 @@ async def test_recall_end_to_end_and_partial_recovery() -> None:
         del src_id_placeholder
         users_to_clean.append(uid)
 
-        llm_service = LLMService(client=FixtureLLM(source_id=src_id), settings=settings)
+        model = FixtureLLM(source_id=src_id)
+        llm_service = LLMService(client=model, settings=settings)
         worker_svc = RecallWorkerService(
             settings=settings,
             pool=pool,
@@ -466,6 +470,13 @@ async def test_recall_end_to_end_and_partial_recovery() -> None:
             )
             assert dup == "skipped_stale"
 
+        assert set(model.dialogues) == {"synthesis", "analysis"}
+        for dialogue in model.dialogues.values():
+            assert "[T1 user" in dialogue and "If DB updates to 120" in dialogue
+            assert (
+                "[T2 agent" in dialogue and "Right, until invalidation or TTL expires." in dialogue
+            )
+
         async with pool.acquire() as conn:
             archive = await conn.fetchrow("SELECT * FROM transcripts WHERE session_id = $1", sid)
             assert archive is not None and int(archive["turn_count"]) == 2
@@ -496,6 +507,16 @@ async def test_recall_end_to_end_and_partial_recovery() -> None:
             )
             assert int(prof["memory_revision"]) == 1
             assert "wait time" in prof["memory_md"]
+
+        archived = await storage.get_object(
+            key=archive["object_key"], max_bytes=archive["size_bytes"]
+        )
+        turns = json.loads(archived.body)["turns"]
+        assert [(turn["sequence_no"], turn["speaker"]) for turn in turns] == [
+            (1, "user"),
+            (2, "agent"),
+        ]
+        assert turns[1]["content"] == "Right, until invalidation or TTL expires."
 
         # 2. Empty session skipped; unresolved turns flagged.
         uid_empty, _, _, sid_empty = await _seed_ended_session(pool, turns=[])

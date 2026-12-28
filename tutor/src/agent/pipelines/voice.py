@@ -13,14 +13,12 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker, ProcessorUnusablePolicy
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import (
-    LLMContextAggregatorPair,
+    LLMAssistantAggregator,
     LLMUserAggregatorParams,
 )
 from pipecat.processors.frameworks.rtvi.processor import RTVIProcessor
 from pipecat.services.llm_service import FunctionCallParams
-from pipecat.services.sarvam.llm import SarvamLLMService
 from pipecat.services.sarvam.stt import SarvamRealtimeSTTService
-from pipecat.services.sarvam.tts import SarvamTTSService
 from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
@@ -28,12 +26,24 @@ from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from pydantic import ValidationError
 
-from src.agent.processors.context import ConfirmedContext
+from src.agent.processors.context import ConfirmedUserAggregator
 from src.agent.processors.metering import Metering
 from src.agent.processors.playback import Playback
 from src.agent.processors.response import ResponseValidation
-from src.agent.processors.speech import LanguageManagement, normalize_speech, resolve_tts_pace
+from src.agent.processors.sarvam_playback import ConfirmableSarvamTTS, rtp_boundary
+from src.agent.processors.speech import (
+    LanguageManagement,
+    SessionLanguageState,
+    normalize_speech,
+    resolve_tts_pace,
+)
+from src.agent.prompts.budget import (
+    TOOL_EXECUTION_SECONDS,
+    ContextBudgetConfig,
+    ContextBudgetManager,
+)
 from src.agent.prompts.builder import SKILLS, SYSTEM_PROMPT, learner_context, skill_result
+from src.agent.providers.sarvam_llm import BudgetedSarvamLLMService
 from src.agent.retrieval.memory import Memory, MemoryPatch
 from src.agent.retrieval.service import Retrieval, SearchArgs
 from src.agent.session.service import Call
@@ -62,8 +72,27 @@ async def build_voice(
         ),
     )
     facts = await retrieval.context(call.claim)
-    language = LanguageManagement(facts.get("preferred_language"), call)
+    restored_style = (
+        await retrieval.session_language(call.claim) if call.claim.reconnecting else None
+    )
+    language_state = SessionLanguageState()
+    language = LanguageManagement(
+        facts.get("preferred_language"), call, state=language_state, restored_style=restored_style
+    )
     tts_pace = resolve_tts_pace(facts.get("preferences"), settings.tts_pace)
+    budget_manager = ContextBudgetManager(
+        ContextBudgetConfig(
+            model_context_limit=settings.llm_context_limit,
+            system_and_tools_target=settings.llm_system_and_tools_target,
+            learner_context_target=settings.llm_learner_context_target,
+            history_target=settings.llm_history_target,
+            retrieval_target=settings.llm_retrieval_target,
+            skills_and_tools_target=settings.llm_skills_and_tools_target,
+            output_reservation=settings.llm_max_tokens,
+            safety_margin=settings.llm_safety_margin,
+            tokenizer_path=settings.llm_tokenizer_path,
+        )
+    )
     ttfs_p99 = round(_VAD_STOP_SECS + _STT_FINALIZATION_BUDGET_SECS, 2)
     stt = SarvamRealtimeSTTService(
         api_key=key,
@@ -72,18 +101,41 @@ async def build_voice(
         ttfs_p99_latency=ttfs_p99,
         settings=SarvamRealtimeSTTService.Settings(
             model=settings.stt_model,
-            # Keep STT in auto-detect + codemix mode so Hinglish/mixed speech isn't
-            # forced through a single-language profile decoder.
-            language=None,
+            # Default to auto-detect + codemix unless restoring a single-language switch.
+            language=language.stt_language,
             mode=_STT_MODE,
             stream_type=_STT_STREAM_TYPE,
         ),
     )
-    llm = SarvamLLMService(
-        api_key=key, settings=SarvamLLMService.Settings(model=settings.llm_model)
+    llm = BudgetedSarvamLLMService(
+        api_key=key,
+        budget_manager=budget_manager,
+        language_state=language_state,
+        session_id=call.claim.session_id,
+        settings=BudgetedSarvamLLMService.Settings(model=settings.llm_model),
     )
 
-    playback = Playback(call, connection.send_app_message)
+    def timed_tool(name: str, handler):
+        async def wrapped(params: FunctionCallParams) -> None:
+            started = time.monotonic()
+            status = "ok"
+            try:
+                await handler(params)
+            except Exception:
+                status = "error"
+                raise
+            finally:
+                elapsed = time.monotonic() - started
+                TOOL_EXECUTION_SECONDS.labels(tool=name).observe(elapsed)
+                logger.info(
+                    "tool_executed",
+                    session_id=str(call.claim.session_id),
+                    tool=name,
+                    status=status,
+                    duration_ms=round(elapsed * 1000, 1),
+                )
+
+        return wrapped
 
     async def search(params: FunctionCallParams) -> None:
         started = time.monotonic()
@@ -144,11 +196,11 @@ async def build_voice(
         "Search the learner's current authorized sources",
         {"query": {"type": "string"}, "source_ids": {"type": "array", "items": {"type": "string"}}},
         ["query"],
-        handler=search,
+        handler=timed_tool("retrieve_knowledge", search),
     )
-    tts = SarvamTTSService(
+    tts = ConfirmableSarvamTTS(
         api_key=key,
-        settings=SarvamTTSService.Settings(
+        settings=ConfirmableSarvamTTS.Settings(
             model=settings.tts_model,
             voice=settings.tts_voice,
             pace=tts_pace,
@@ -156,11 +208,12 @@ async def build_voice(
         ),
         text_transforms=[("*", normalize_speech)],
     )
+    playback = Playback(call, connection.send_app_message, lambda: rtp_boundary(connection))
     logger.info(
         "voice_pipeline_configured",
         session_id=str(call.claim.session_id),
         stt_model=settings.stt_model,
-        stt_language="auto",
+        stt_language=str(language.stt_language) if language.stt_language else "auto",
         stt_mode=_STT_MODE,
         stt_stream_type=_STT_STREAM_TYPE,
         llm_model=settings.llm_model,
@@ -182,16 +235,22 @@ async def build_voice(
         tools=ToolsSchema(
             [
                 tool,
-                FunctionSchema("get_sources", "Check current sources", {}, [], handler=get_sources),
+                FunctionSchema(
+                    "get_sources",
+                    "Check current sources",
+                    {},
+                    [],
+                    handler=timed_tool("get_sources", get_sources),
+                ),
                 FunctionSchema(
                     "retrieve_memory",
-                    "Read authorized teaching memory",
+                    "Read authorized session, workspace, or general memory",
                     {
                         "query": {"type": "string"},
                         "scope": {"type": "string", "enum": ["session", "workspace", "general"]},
                     },
                     ["query"],
-                    handler=retrieve_memory,
+                    handler=timed_tool("retrieve_memory", retrieve_memory),
                 ),
                 FunctionSchema(
                     "update_memory",
@@ -202,11 +261,14 @@ async def build_voice(
                         "expected_revision": {"type": "integer"},
                     },
                     ["scope", "patch", "expected_revision"],
-                    handler=update_memory,
+                    handler=timed_tool("update_memory", update_memory),
                 ),
                 FunctionSchema(
                     "load_skill",
-                    "Load one teaching technique for a nontrivial lesson decision",
+                    (
+                        "Load one conversational capability when specialized guidance "
+                        "would improve the current response."
+                    ),
                     {
                         "skill_name": {
                             "type": "string",
@@ -214,7 +276,7 @@ async def build_voice(
                         }
                     },
                     ["skill_name"],
-                    handler=load_skill,
+                    handler=timed_tool("load_skill", load_skill),
                 ),
             ]
         ),
@@ -222,9 +284,12 @@ async def build_voice(
     analyzer = await asyncio.to_thread(
         LocalSmartTurnAnalyzerV3, smart_turn_model_path=str(settings.indic_smart_turn_model_path)
     )
-    aggregators = LLMContextAggregatorPair(
+    user_aggregator = ConfirmedUserAggregator(
+        call,
+        retrieval,
         context,
-        user_params=LLMUserAggregatorParams(
+        playback,
+        params=LLMUserAggregatorParams(
             vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=_VAD_STOP_SECS)),
             user_turn_strategies=UserTurnStrategies(
                 stop=[TurnAnalyzerUserTurnStopStrategy(turn_analyzer=analyzer)],
@@ -232,7 +297,7 @@ async def build_voice(
         ),
     )
 
-    @aggregators.user().event_handler("on_user_turn_started")
+    @user_aggregator.event_handler("on_user_turn_started")
     async def on_user_turn_started(_aggregator: object, strategy: object) -> None:
         logger.info(
             "user_turn_started",
@@ -240,7 +305,7 @@ async def build_voice(
             strategy=type(strategy).__name__,
         )
 
-    @aggregators.user().event_handler("on_user_turn_stopped")
+    @user_aggregator.event_handler("on_user_turn_stopped")
     async def on_user_turn_stopped(_aggregator: object, strategy: object, _message: object) -> None:
         logger.info(
             "user_turn_stopped",
@@ -248,9 +313,8 @@ async def build_voice(
             strategy=type(strategy).__name__,
         )
 
-    confirmed_context = ConfirmedContext(
-        call, retrieval, context, playback, list(context.get_messages())
-    )
+    await user_aggregator.restore_history()
+    assistant_aggregator = LLMAssistantAggregator(context)
 
     worker = PipelineWorker(
         Pipeline(
@@ -258,15 +322,14 @@ async def build_voice(
                 transport.input(),
                 stt,
                 language,
-                aggregators.user(),
-                confirmed_context,
+                user_aggregator,
                 llm,
                 tts,
                 ResponseValidation(),
                 Metering(call, settings),
                 transport.output(),
                 playback,
-                aggregators.assistant(),
+                assistant_aggregator,
             ]
         ),
         params=PipelineParams(
@@ -283,7 +346,7 @@ async def build_voice(
                 await call.connected.wait()
         except TimeoutError:
             return
-        if not call.learner_started and not call.stopped.is_set():
+        if not call.claim.reconnecting and not call.learner_started and not call.stopped.is_set():
             await worker.queue_frame(LLMRunFrame())
 
     return worker, playback

@@ -58,7 +58,9 @@ class Registry:
                     if not isinstance(data, dict):
                         return
                     msg_type = data.get("type")
-                    if call.stopped.is_set() or call.connected_at is None:
+                    if call.connected_at is None or (
+                        call.stopped.is_set() and msg_type != "playback.progress"
+                    ):
                         if msg_type == "playback.progress":
                             logger.warning(
                                 "playback_progress_dropped",
@@ -67,11 +69,20 @@ class Registry:
                             )
                         return
                     if msg_type == "call.hangup" and isinstance(data.get("request_id"), str):
-                        call.stop("user_hangup")
+                        async with playback.lock:
+                            call.stop("user_hangup")
                     elif msg_type == "playback.progress":
                         rid, segment = data.get("response_id"), data.get("segment")
-                        if isinstance(rid, str) and type(segment) is int:
-                            await playback.progress(rid, segment)
+                        ssrc, timestamp = data.get("ssrc"), data.get("rtp_timestamp")
+                        if (
+                            isinstance(rid, str)
+                            and type(segment) is int
+                            and type(ssrc) is int
+                            and 0 <= ssrc < 2**32
+                            and type(timestamp) is int
+                            and 0 <= timestamp < 2**32
+                        ):
+                            await playback.progress(rid, segment, ssrc, timestamp)
                         else:
                             logger.warning(
                                 "playback_progress_dropped",
@@ -108,6 +119,7 @@ class Registry:
                             await worker.cancel()
                         await asyncio.gather(pipeline, supervisor, stopped, return_exceptions=True)
                         try:
+                            await playback.settle()
                             await call.settle(connection.send_app_message)
                         finally:
                             await connection.disconnect()

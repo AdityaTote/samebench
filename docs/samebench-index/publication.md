@@ -24,6 +24,7 @@ Lock the source, revision and job in order. Check ownership, workspace visibilit
 | Condition | Action |
 | --- | --- |
 | Duplicate delivery | Check attempt and lease. Skip verified completed work |
+| PDF extraction fails mid-document | Reuse complete ranges for the same job, input digest and extraction version. Retry missing ranges. Do not freeze a manifest with incomplete coverage |
 | Provider timeout halfway through | Reuse matching checkpoints for the same manifest and fingerprint. Reprocess missing work |
 | Lease lost | Discard late results. Recovery acquires a higher generation |
 | Revision 3 supersedes revision 2 | Cancel obsolete work and prevent a late publication |
@@ -32,5 +33,7 @@ Lock the source, revision and job in order. Check ownership, workspace visibilit
 | Invalid provider configuration | Pause affected processing and alert. Avoid retrying every document blindly |
 
 Use one scheduler for delayed delivery. The proposed backoff ceilings after attempts 1, 2 and 3 are 10, 20 and 40 seconds with jitter. Honor a longer provider delay within the overall deadline. Commit retry state and the due outbox entry before ACK. Record permanent failure on the job before ACK. Preserve the last active revision. Follow [controlled replay](../database/04-worker-reliability.md) after resolving the cause and rechecking access. For corrected content use a fresh revision and job.
+
+For a replay that must extract again, verify the `extraction` checkpoints for the job under one matching `manifest_id`. Their inclusive `batch_id` ranges must cover page 1 through the count reported by the sandbox, with no gaps or overlaps. Check the referenced S3 batch digests, ranges, coverage and accepted block IDs. Verified blank pages may have no chunks, so citation counts alone cannot prove coverage. After publication, confirm the job is `completed`, the target revision is `ready` and active, and all its extraction checkpoints predate publication.
 
 [Database lifecycle](../database/03-source-lifecycle.md) · [Worker reliability](../database/04-worker-reliability.md)
