@@ -22,3 +22,23 @@ func TestDerivePostCallStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestArchivePages(t *testing.T) {
+	turns := make([]TranscriptTurnResponse, 250)
+	for i := range turns {
+		turns[i].SequenceNo = int64(i + 1)
+	}
+	var after int64
+	for _, want := range []int{101, 101, 50, 0} {
+		page := archivePage(turns, after, 100)
+		if len(page) != want {
+			t.Fatalf("after %d: got %d, want %d", after, len(page), want)
+		}
+		for _, turn := range page[:min(len(page), 100)] {
+			after++
+			if turn.SequenceNo != after {
+				t.Fatalf("expected sequence %d, got %d", after, turn.SequenceNo)
+			}
+		}
+	}
+}

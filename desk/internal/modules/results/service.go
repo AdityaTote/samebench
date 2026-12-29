@@ -183,7 +183,7 @@ func (s *Service) GetTranscript(ctx context.Context, userID, sessionID uuid.UUID
 				Citations:   ensureJSONArray(r.Citations),
 			})
 		}
-	} else if afterSeq == 0 {
+	} else {
 		// Fall back to verified S3 archive when DB turns have been pruned.
 		archive, aerr := s.q.GetTranscriptArchive(ctx, sessionID)
 		if aerr == nil {
@@ -191,12 +191,7 @@ func (s *Service) GetTranscript(ctx context.Context, userID, sessionID uuid.UUID
 			if ferr != nil {
 				return utils.ListData[TranscriptTurnResponse]{}, ferr
 			}
-			for _, t := range turns {
-				if t.SequenceNo > afterSeq {
-					t.Citations = ensureJSONArray(t.Citations)
-					items = append(items, t)
-				}
-			}
+			items = archivePage(turns, afterSeq, limit)
 		} else if !errors.Is(aerr, pgx.ErrNoRows) {
 			return utils.ListData[TranscriptTurnResponse]{}, aerr
 		}
@@ -388,4 +383,20 @@ func ensureJSONArray(raw []byte) json.RawMessage {
 		return json.RawMessage("[]")
 	}
 	return json.RawMessage(raw)
+}
+
+// Recall writes turns in sequence order. Keep one extra for cursor generation.
+func archivePage(turns []TranscriptTurnResponse, afterSeq int64, limit int) []TranscriptTurnResponse {
+	var page []TranscriptTurnResponse
+	for _, turn := range turns {
+		if turn.SequenceNo <= afterSeq {
+			continue
+		}
+		turn.Citations = ensureJSONArray(turn.Citations)
+		page = append(page, turn)
+		if len(page) > limit {
+			break
+		}
+	}
+	return page
 }
