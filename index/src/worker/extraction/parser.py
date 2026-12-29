@@ -16,6 +16,7 @@ from pptx import Presentation
 from pptx.shapes.autoshape import Shape
 from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.group import GroupShape
+from pptx.shapes.picture import Picture
 from pptx.shapes.shapetree import GroupShapes, SlideShapes
 from trafilatura import extract as extract_article
 
@@ -39,6 +40,8 @@ def office(raw: bytes) -> Extraction:
         if len(set(names)) != len(names) or any("vbaproject" in name.lower() for name in names):
             raise ValueError
     blocks: list[Block] = []
+    warnings: set[str] = set()
+    ocr_units = 0
     if "word/document.xml" in names and "ppt/presentation.xml" not in names:
         mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         headings: dict[int, str] = {}
@@ -76,9 +79,42 @@ def office(raw: bytes) -> Extraction:
             slide_blocks: list[tuple[Literal["table", "paragraph"], str]] = []
 
             def collect(shapes: SlideShapes | GroupShapes) -> None:
+                nonlocal ocr_units
                 for shape in shapes:
                     if isinstance(shape, GroupShape):
                         collect(shape.shapes)
+                    elif isinstance(shape, Picture):
+                        # OCR reads the original bitmap. Never index hidden cropped text.
+                        if any(
+                            (shape.crop_left, shape.crop_top, shape.crop_right, shape.crop_bottom)
+                        ):
+                            warnings.add("CROPPED_SLIDE_IMAGE")
+                            continue
+                        if ocr_units >= 12:
+                            warnings.add("SLIDE_OCR_LIMIT")
+                            continue
+                        ocr_units += 1
+                        try:
+                            evidence = image(shape.image.blob)
+                        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                            warnings.add("UNREADABLE_SLIDE_IMAGE")
+                            continue
+                        warnings.update(evidence.warnings)
+                        for line in evidence.blocks:
+                            blocks.append(
+                                Block(
+                                    id=f"slide-{slide_number}-picture-{ocr_units}-{line.id}",
+                                    kind="paragraph",
+                                    method="ocr",
+                                    text=line.text,
+                                    headings=(title,) if title else (),
+                                    location=Location(
+                                        slide=slide_number,
+                                        element=shape.shape_id,
+                                        section=title or None,
+                                    ),
+                                )
+                            )
                     elif isinstance(shape, GraphicFrame) and shape.has_table:
                         slide_blocks.append(
                             (
@@ -91,6 +127,9 @@ def office(raw: bytes) -> Extraction:
                         )
                     elif isinstance(shape, Shape) and shape.has_text_frame and shape.text.strip():
                         slide_blocks.append(("paragraph", shape.text))
+                    elif not shape.is_placeholder:
+                        # Charts, connectors and drawings have no reliable text equivalent.
+                        warnings.add("UNSUPPORTED_SLIDE_VISUAL")
 
             collect(slide.shapes)
             if slide.has_notes_slide and (notes := slide.notes_slide.notes_text_frame):
@@ -110,7 +149,15 @@ def office(raw: bytes) -> Extraction:
                     )
     else:
         raise ValueError
-    return Extraction(extractor="ooxml.v1", content_type="document", mime_type=mime, blocks=blocks)
+    return Extraction(
+        extractor="ooxml.v1",
+        content_type="document",
+        mime_type=mime,
+        blocks=blocks,
+        coverage="partial" if warnings else "complete",
+        warnings=sorted(warnings),
+        ocr_units=ocr_units,
+    )
 
 
 def image(raw: bytes) -> Extraction:

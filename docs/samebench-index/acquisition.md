@@ -23,6 +23,10 @@ Desk validates initial metadata and limits. Index resolves the authorized revisi
 
 A selectable footer can conceal an otherwise scanned page. Inspect page regions before deciding that native extraction is complete. Prefer reliable original text when OCR duplicates the same coordinates. Keep table units and header relationships. For unreadable formulas preserve the original region and flag the limitation.
 
+### PowerPoint coverage
+
+The Office sandbox uses Tesseract on up to 12 uncropped picture shapes per deck. It keeps recognized text with the original slide number and picture ID. The existing parser time and memory limits still apply. OCR does not infer diagram relationships. Cropped or unreadable pictures, uncertain OCR, additional pictures beyond the limit, and unsupported drawings such as connectors flag incomplete coverage. Index rejects partial results so the previous searchable revision remains available. For a text-only alternative, replace the visuals with a description in the slide body or notes.
+
 ### PDF extraction
 
 A sandboxed page count rejects PDFs outside 1–1,000 physical pages. Index then runs sequential, inclusive ranges of at most 32 pages in separate parser processes. These ranges use the original 1-based page numbers; block IDs are scoped to their batch, and citation pages and coordinates stay relative to the original PDF.

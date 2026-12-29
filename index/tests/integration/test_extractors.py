@@ -14,6 +14,7 @@ try:
     from docx import Document
     from PIL import Image, ImageDraw, ImageFont
     from pptx import Presentation
+    from pptx.util import Emu
 except ImportError:
     pytest.skip("Requires the document parser extras", allow_module_level=True)
 
@@ -71,6 +72,18 @@ async def test_office_html_and_image_in_sandbox() -> None:
     ImageDraw.Draw(screenshot).text(
         (42, 35), "Cache policy TTL", fill="black", font=ImageFont.load_default(size=56)
     )
+    bitmap = io.BytesIO()
+    screenshot.save(bitmap, format="PNG")
+    slide.shapes.add_picture(bitmap, Emu(0), Emu(0))
+    presentation = io.BytesIO()
+    deck.save(presentation)
+    result = await run_parser("office", presentation.getvalue(), None, tessdata=TESSDATA)
+    assert result.ocr_units == 1
+    assert any(
+        b.method == "ocr" and b.location.slide == 1 and "cache" in b.text.lower()
+        for b in result.blocks
+    )
+
     # Store it rotated and require OCR regions in the stored pixels, not the corrected pixels.
     screenshot = screenshot.transpose(Image.Transpose.ROTATE_90)
     exif = screenshot.getexif()
