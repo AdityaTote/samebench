@@ -737,6 +737,100 @@ func TestDeskIntegration(t *testing.T) {
 		t.Fatalf("unexpected agent turn: %+v", reply)
 	}
 
+	t.Run("archived transcript pagination", func(t *testing.T) {
+		// Simulate pruning only this fixture's turns after the DB-backed assertions.
+		key := "transcripts/" + endedSess.String() + "/v1/test.json"
+		turns := make([]map[string]any, 250)
+		for i := range turns {
+			turns[i] = map[string]any{"sequence_no": i + 1, "speaker": "user", "content": fmt.Sprintf("turn %d", i+1), "citations": []any{}}
+		}
+		body, err := json.Marshal(map[string]any{"session_id": endedSess, "format_version": 1, "turns": turns})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = storage.PutObject(ctx, key, "application/json", utils.SHA256Base64(body), body); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := storage.DeleteObject(ctx, key); err != nil {
+				t.Error(err)
+			}
+			if _, err := db.Pool.Exec(ctx, `DELETE FROM transcripts WHERE session_id=$1`, endedSess); err != nil {
+				t.Error(err)
+			}
+		}()
+		if _, err = db.Pool.Exec(ctx, `INSERT INTO transcripts(session_id,object_key,size_bytes,checksum,turn_count) VALUES ($1,$2,$3,$4,$5)`, endedSess, key, len(body), utils.SHA256Hex(body), len(turns)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Pool.Exec(ctx, `DELETE FROM transcript_turns WHERE session_id=$1`, endedSess); err != nil {
+			t.Fatal(err)
+		}
+		path := "/api/v1/sessions/" + endedSess.String() + "/transcript?limit=100"
+		next := path
+		seen := 0
+		for page, want := range []int{100, 100, 50} {
+			res, env := doReq("GET", next, nil, hdrA)
+			var data struct {
+				Items []struct {
+					Sequence int    `json:"sequence_no"`
+					Content  string `json:"content"`
+				} `json:"items"`
+				Next *string `json:"next_cursor"`
+			}
+			if res.StatusCode != 200 || json.Unmarshal(env.Data, &data) != nil || len(data.Items) != want {
+				t.Fatalf("page %d: status %d, got %d turns, want %d", page+1, res.StatusCode, len(data.Items), want)
+			}
+			for _, turn := range data.Items {
+				seen++
+				if turn.Sequence != seen || turn.Content != fmt.Sprintf("turn %d", seen) {
+					t.Fatalf("expected turn %d, got sequence %d", seen, turn.Sequence)
+				}
+			}
+			if seen < len(turns) {
+				if data.Next == nil || *data.Next == "" {
+					t.Fatal("missing archive cursor")
+				}
+				next = path + "&cursor=" + *data.Next
+			} else if data.Next != nil {
+				t.Fatal("unexpected final cursor")
+			}
+		}
+		check := func(url string, headers map[string]string, want int) {
+			t.Helper()
+			r, _ := doReq("GET", url, nil, headers)
+			if r.StatusCode != want {
+				t.Fatalf("got %d, want %d", r.StatusCode, want)
+			}
+		}
+		check(path+"&cursor=invalid", hdrA, 400)
+		check(path, hdrB, 404)
+		if _, err = db.Pool.Exec(ctx, `UPDATE transcripts SET checksum=$2 WHERE session_id=$1`, endedSess, strings.Repeat("0", 64)); err != nil {
+			t.Fatal(err)
+		}
+		check(path, hdrA, 503)
+		if _, err = db.Pool.Exec(ctx, `UPDATE transcripts SET checksum=$2 WHERE session_id=$1`, endedSess, utils.SHA256Hex(body)); err != nil {
+			t.Fatal(err)
+		}
+		if err = storage.DeleteObject(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+		check(path, hdrA, 503)
+		emptyBody := []byte(`{"format_version":1,"turns":[]}`)
+		if _, err = storage.PutObject(ctx, key, "application/json", utils.SHA256Base64(emptyBody), emptyBody); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Pool.Exec(ctx, `UPDATE transcripts SET checksum=$2,turn_count=0,size_bytes=$3 WHERE session_id=$1`, endedSess, utils.SHA256Hex(emptyBody), len(emptyBody)); err != nil {
+			t.Fatal(err)
+		}
+		r, empty := doReq("GET", path, nil, hdrA)
+		var result struct {
+			Items []json.RawMessage `json:"items"`
+			Next  *string           `json:"next_cursor"`
+		}
+		if r.StatusCode != 200 || json.Unmarshal(empty.Data, &result) != nil || result.Items == nil || len(result.Items) != 0 || result.Next != nil {
+			t.Fatal("expected empty transcript")
+		}
+	})
 	// Cross-account 404 on transcript, artifact, and usage event filter
 	res, _ = doReq("GET", "/api/v1/sessions/"+endedSess.String()+"/transcript", nil, hdrB)
 	if res.StatusCode != 404 {
