@@ -322,7 +322,7 @@ class WorkerRepository:
         error_message: str,
     ) -> None:
         safe_msg = sanitize_error_message(error_message)
-        async with pool.acquire() as conn:
+        async with pool.acquire(timeout=5.0) as conn:
             await conn.execute(
                 """
                 INSERT INTO worker_failures (
