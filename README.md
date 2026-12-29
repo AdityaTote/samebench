@@ -1,10 +1,4 @@
-<p align="center">
-  <img src="docs/frontend/assets/Samebench-Logo.svg" width="92" alt="">
-</p>
-
-<h1 align="center">Samebench</h1>
-
-<p align="center"><strong>Turn your study material into a live voice lesson.</strong></p>
+![Samebench — Turn your study material into a live voice lesson.](docs/frontend/assets/lesson-banner.svg)
 
 <p align="center">
   <a href="#how-it-works">How it works</a> ·
@@ -17,6 +11,8 @@ Samebench is a voice tutor that teaches from your own notes, slides, and textboo
 ![Workspace design showing a suggested lesson on the TCP handshake alongside recent sessions, sources, and notes](docs/frontend/references/desktop/08-workspace.png)
 
 ## How it works
+
+![Relevant passages from your material guide the voice lesson. The conversation becomes a session review, and open questions guide the next lesson.](docs/frontend/assets/lesson-flow.svg)
 
 1. **Create a workspace for a subject.** Upload a PDF, add lecture slides, or paste your notes. Keep related material together so you can study across sources.
 2. **Join a voice lesson.** Tell the tutor what you want to understand. Ask for a different example, try explaining it yourself, or ask where to find the answer in your material.

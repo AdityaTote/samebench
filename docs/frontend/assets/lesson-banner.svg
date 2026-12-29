@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="220" viewBox="0 0 1080 220">
+<rect width="1080" height="220" rx="24" fill="#f8f6ee"/>
+<g fill="#203f37" font-family="DejaVu Sans, sans-serif" text-anchor="middle">
+<path d="M40 109v2" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M50 106v8" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M60 102v16" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M70 105v10" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M80 98v24" stroke="#a44221" stroke-width="5" stroke-linecap="round"/>
+<path d="M90 85v50" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M100 99v22" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M110 105v10" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M120 93v34" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M130 72v76" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M140 60v100" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M150 88v44" stroke="#a44221" stroke-width="5" stroke-linecap="round"/>
+<path d="M160 98v24" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M170 82v56" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M180 94v32" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M190 103v14" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M200 107v6" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M210 101v18" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M220 106v8" stroke="#a44221" stroke-width="5" stroke-linecap="round"/>
+<path d="M230 109v2" stroke="#203f37" stroke-width="5" stroke-linecap="round"/><path d="M850 109v2" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M860 106v8" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M870 101v18" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M880 107v6" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M890 103v14" stroke="#a44221" stroke-width="5" stroke-linecap="round"/>
+<path d="M900 94v32" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M910 82v56" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M920 98v24" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M930 88v44" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M940 60v100" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M950 72v76" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M960 93v34" stroke="#a44221" stroke-width="5" stroke-linecap="round"/>
+<path d="M970 105v10" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M980 99v22" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M990 85v50" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M1000 98v24" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M1010 105v10" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M1020 102v16" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M1030 106v8" stroke="#a44221" stroke-width="5" stroke-linecap="round"/>
+<path d="M1040 109v2" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<g transform="translate(280 55) scale(1.8)">  <g fill="#203F37">
+    <path d="M7 7h3v13H7zm29 0h3v13h-3z"/>
+    <rect x="2.5" y="4" width="41" height="5" rx="2.5"/>
+    <rect x="2.5" y="11" width="41" height="4.5" rx="2.25"/>
+    <path d="M6 21h4.2L7.8 31.1q-.2.9-1.2.9H4.8q-1.3 0-1-1.3L6 21zm34 0h-4.2l2.4 10.1q.2.9 1.2.9h1.8q1.3 0 1-1.3L40 21z"/>
+  </g>
+  <rect y="18.5" width="46" height="4.5" rx="2.25" fill="#A44221"/>
+</g>
+<text x="590" y="113" font-family="Georgia, DejaVu Serif, serif" font-size="62" font-weight="bold">Samebench</text>
+<text x="540" y="170" font-size="25">Turn your study material into a live voice lesson.</text>
+</g></svg>
