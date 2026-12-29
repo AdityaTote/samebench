@@ -1,5 +1,7 @@
 # From signup to the next call
 
+Apply migration 20261227153008 before upgrading Tutor. Drain older Tutor processes first. Checkpoints preserve fractional connected time in `duration_remainder_ms`. Desk and the settlement trigger continue to use whole seconds. Tutor discards the remaining fraction once at closure. Rollback loses any saved fractions.
+
 [Overview](README.md) · [Table map](01-table-map.md) · [Next · Source lifecycle](03-source-lifecycle.md)
 
 Follow learner U1 through a 90-second lesson with a network interruption. U1 has two workspaces and a single Trial plan. Short labels represent UUIDs.

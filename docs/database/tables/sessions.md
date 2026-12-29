@@ -33,6 +33,7 @@ A session is the unit of call history, transcript order, connected duration and 
 | `reconnect_until` | `timestamptz` | Yes | — | Deadline for resuming a dropped connection. Required in `reconnecting`. |
 | `ended_at` | `timestamptz` | Yes | — | Closure timestamp. Required for `ended` and cannot precede a known start. |
 | `end_reason` | `text` | Yes | — | Service-provided explanation, such as learner hangup, timeout or exhausted allowance. |
+| `duration_remainder_ms` | `smallint` | No | `0` | Tutor carries 0–999 connected milliseconds across checkpoints and reconnects. Final settlement uses whole seconds. |
 | `duration_seconds` | `integer` | No | `0` | Monotonic connected time in seconds. Starts at zero and is bounded by the issued budget. Exclude setup and offline intervals. |
 | `budget_seconds` | `integer` | Yes | — | Maximum total connected seconds issued at admission. Null before admission. The trigger fixes the budget for this call. |
 | `created_at` | `timestamptz` | No | `now()` | When Desk opened the record, possibly before media connected. |

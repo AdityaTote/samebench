@@ -11,7 +11,7 @@ Only the current peer can advance a call. Keep the final playback boundary, dura
 | [`user_profiles`](../database/tables/user_profiles.md) | Read preferences and guard approved changes to general memory. |
 | [`workspaces`](../database/tables/workspaces.md) | Read objectives and instructions within the admitted scope. |
 | [`workspace_memory`](../database/tables/workspace_memory.md) | Load the teaching handoff and apply verified corrections with revision checks. |
-| [`sessions`](../database/tables/sessions.md) | Consume the grant, acquire and renew ownership, guard writes by generation, track connected duration and seal the call. |
+| [`sessions`](../database/tables/sessions.md) | Consume the grant, acquire and renew ownership, guard writes by generation, track whole seconds and the millisecond remainder across reconnects and seal the call. |
 | [`session_memory`](../database/tables/session_memory.md) | Write the Markdown checkpoint and recover at through_seq. |
 | [`source_catalog`](../database/views/source_catalog.md) | Check latest progress and usable editions during the call. |
 | [`visible_chunks`](../database/views/visible_chunks.md) | Read published passages under the authorized workspace and embedding profile. |

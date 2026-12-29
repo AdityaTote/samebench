@@ -22,7 +22,7 @@ Read a row from left to right to find the data you need, who writes it and how t
 | Table | One row | Writer | References |
 |---|---|---|---|
 | [`workspaces`](tables/workspaces.md) | One persistent study space | Desk | [`users`](tables/users.md) |
-| [`sessions`](tables/sessions.md) | One voice conversation | Desk creates and admits the call, Tutor records progress and closes it, Recall may fill an unedited title. | [`workspaces`](tables/workspaces.md) |
+| [`sessions`](tables/sessions.md) | One voice conversation | Desk creates and admits the call, Tutor records connected seconds and fractional milliseconds and closes it, Recall may fill an unedited title. | [`workspaces`](tables/workspaces.md) |
 | [`session_memory`](tables/session_memory.md) | One resumable checkpoint per call | Tutor | [`sessions`](tables/sessions.md) |
 | [`workspace_memory`](tables/workspace_memory.md) | One learning record per workspace | Tutor and Recall | [`workspaces`](tables/workspaces.md) |
 

@@ -147,6 +147,7 @@ CREATE TABLE sessions (
   ended_at timestamptz,
   end_reason text,
   duration_seconds integer NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
+  duration_remainder_ms smallint NOT NULL DEFAULT 0 CHECK (duration_remainder_ms BETWEEN 0 AND 999),
   budget_seconds integer CHECK (budget_seconds > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),

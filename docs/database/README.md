@@ -2,7 +2,7 @@
 
 [Engineering guide](../README.md) / Shared PostgreSQL and pgvector
 
-The [master schema](schema.sql) defines **24 tables, 259 columns, two read views, one plan enforcement function and its trigger**. The Trial seed provides 1,200 connected seconds across all workspaces. Use the SQL on a fresh database with pgvector available. Existing deployments need a migration.
+The [master schema](schema.sql) defines **24 tables, 260 columns, two read views, one plan enforcement function and its trigger**. The Trial seed provides 1,200 connected seconds across all workspaces. Use the SQL on a fresh database with pgvector available. Existing deployments need a migration.
 
 | Question | Start here |
 | --- | --- |

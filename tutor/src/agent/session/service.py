@@ -16,23 +16,20 @@ class Call:
         self.stopped = asyncio.Event()
         self.lock = asyncio.Lock()
         self.reason: str | None = None
-        self.frozen_duration: int | None = None
-        self.frozen_offset_ms: int | None = None
+        self.frozen_ms: int | None = None
+
+    def connected_ms(self) -> int:
+        if self.frozen_ms is not None:
+            return self.frozen_ms
+        elapsed = 0 if self.connected_at is None else time.monotonic() - self.connected_at
+        prior = self.claim.duration * 1000 + self.claim.remainder_ms
+        return min(self.claim.budget * 1000, prior + int(elapsed * 1000))
 
     def duration(self) -> int:
-        if self.frozen_duration is not None:
-            return self.frozen_duration
-        elapsed = 0 if self.connected_at is None else time.monotonic() - self.connected_at
-        return min(self.claim.budget, self.claim.duration + int(elapsed))
+        return self.connected_ms() // 1000
 
     def offset_ms(self) -> int:
-        if self.frozen_offset_ms is not None:
-            return self.frozen_offset_ms
-        elapsed = 0 if self.connected_at is None else time.monotonic() - self.connected_at
-        return max(
-            self.claim.transcript_offset_ms,
-            min(self.claim.budget * 1000, self.claim.duration * 1000 + int(elapsed * 1000)),
-        )
+        return max(self.claim.transcript_offset_ms, self.connected_ms())
 
     async def activate(self) -> None:
         async with self.lock:
@@ -44,8 +41,7 @@ class Call:
 
     def stop(self, reason: str | None = None) -> None:
         if not self.stopped.is_set():
-            self.frozen_offset_ms = self.offset_ms()
-            self.frozen_duration = self.duration()
+            self.frozen_ms = self.connected_ms()
             self.reason = reason
             self.stopped.set()
 
@@ -55,10 +51,11 @@ class Call:
                 self.stop("budget_exhausted")
                 return
             try:
-                await asyncio.wait_for(self.stopped.wait(), timeout=1)
+                remaining = self.claim.budget * 1000 - self.connected_ms()
+                await asyncio.wait_for(self.stopped.wait(), timeout=min(1, remaining / 1000))
             except TimeoutError:
                 try:
-                    await self.repository.checkpoint(self.claim, self.duration())
+                    await self.repository.checkpoint(self.claim, *divmod(self.connected_ms(), 1000))
                 except CallError as exc:
                     self.stop("access_revoked" if exc.code == "ACCESS_REVOKED" else None)
                     return
@@ -77,7 +74,7 @@ class Call:
                         }
                     )
                 else:
-                    await self.repository.release(self.claim, self.duration())
+                    await self.repository.release(self.claim, *divmod(self.connected_ms(), 1000))
             except CallError:
                 # Recovery or another lease generation owns the call.
                 pass

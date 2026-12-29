@@ -60,8 +60,7 @@ class SessionRepository:
                 owner,
                 self.lease_seconds,
             )
-            # Connected time is stored in whole seconds. The last settled turn
-            # can extend past it by a fraction of a second.
+            # A committed turn can extend beyond the last durable clock checkpoint.
             transcript_offset_ms = await conn.fetchval(
                 """SELECT coalesce(max(coalesce(end_ms,start_ms)),0)
                    FROM transcript_turns WHERE session_id=$1 AND is_final""",
@@ -75,6 +74,7 @@ class SessionRepository:
                 generation=generation,
                 budget=row["budget_seconds"],
                 duration=row["duration_seconds"],
+                remainder_ms=row["duration_remainder_ms"],
                 transcript_offset_ms=transcript_offset_ms,
                 reconnecting=row["status"] == "reconnecting",
             )
@@ -111,7 +111,7 @@ class SessionRepository:
                 claim.session_id,
             )
 
-    async def checkpoint(self, claim: Claim, duration: int) -> None:
+    async def checkpoint(self, claim: Claim, duration: int, remainder_ms: int = 0) -> None:
         async with self.pool.acquire() as conn, conn.transaction():
             await self.lock_owned(conn, claim)
             eligible = await conn.fetchval(
@@ -129,14 +129,18 @@ class SessionRepository:
 
             await conn.execute(
                 """UPDATE sessions SET duration_seconds=greatest(duration_seconds,$2),
+                   duration_remainder_ms=CASE WHEN $2 > duration_seconds THEN $4::smallint
+                       WHEN $2 = duration_seconds THEN greatest(duration_remainder_ms,$4::smallint)
+                       ELSE duration_remainder_ms END,
                    lease_until=clock_timestamp()+($3::int*interval '1 second'),
                    updated_at=clock_timestamp() WHERE id=$1""",
                 claim.session_id,
                 duration,
                 self.lease_seconds,
+                remainder_ms,
             )
 
-    async def release(self, claim: Claim, duration: int) -> None:
+    async def release(self, claim: Claim, duration: int, remainder_ms: int = 0) -> None:
         async with self.pool.acquire() as conn, conn.transaction():
             await self.lock_owned(conn, claim)
             await self._save_checkpoint(conn, claim.session_id)
@@ -146,11 +150,15 @@ class SessionRepository:
                    reconnect_until=CASE WHEN status='active'
                    THEN clock_timestamp()+interval '30 seconds'
                    ELSE reconnect_until END, duration_seconds=greatest(duration_seconds,$2),
+                   duration_remainder_ms=CASE WHEN $2 > duration_seconds THEN $3::smallint
+                       WHEN $2 = duration_seconds THEN greatest(duration_remainder_ms,$3::smallint)
+                       ELSE duration_remainder_ms END,
                    lease_generation=lease_generation+1, lease_owner=NULL, lease_until=NULL,
                    grant_id=NULL, grant_expires_at=NULL, grant_consumed_at=NULL,
                    updated_at=clock_timestamp() WHERE id=$1""",
                 claim.session_id,
                 duration,
+                remainder_ms,
             )
 
     @staticmethod
@@ -278,7 +286,8 @@ class SessionRepository:
         await conn.execute("DELETE FROM transcript_turns WHERE session_id=$1 AND NOT is_final", sid)
         await SessionRepository._save_checkpoint(conn, sid)
         await conn.execute(
-            """UPDATE sessions SET status=$2,duration_seconds=$3,end_reason=$4,
+            """UPDATE sessions SET status=$2,duration_seconds=$3,duration_remainder_ms=0,
+               end_reason=$4,
                ended_at=clock_timestamp(),updated_at=clock_timestamp(),
                grant_id=NULL,grant_expires_at=NULL,grant_consumed_at=NULL,
                lease_owner=NULL,lease_until=NULL,reconnect_until=NULL,
