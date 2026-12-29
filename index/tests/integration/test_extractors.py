@@ -14,6 +14,8 @@ try:
     from docx import Document
     from PIL import Image, ImageDraw, ImageFont
     from pptx import Presentation
+    from pptx.chart.data import ChartData
+    from pptx.enum.chart import XL_CHART_TYPE
     from pptx.util import Emu
 except ImportError:
     pytest.skip("Requires the document parser extras", allow_module_level=True)
@@ -54,10 +56,24 @@ async def test_office_html_and_image_in_sandbox() -> None:
     notes = slide.notes_slide.notes_text_frame
     assert notes
     notes.text = "Remember to measure stale data."
+    chart = ChartData()
+    chart.categories = ["Before", "After"]
+    chart.add_series("Hits", (50, 80))  # pyright: ignore[reportUnknownMemberType]
+    chart.add_series("Misses", (50, 20))  # pyright: ignore[reportUnknownMemberType]
+    slide.shapes.add_chart(
+        XL_CHART_TYPE.COLUMN_CLUSTERED, Emu(0), Emu(0), Emu(3000000), Emu(2000000), chart
+    )
     raw = io.BytesIO()
     deck.save(raw)
     slides = await run_parser("office", raw.getvalue(), None, tessdata=TESSDATA)
     assert any("stale data" in block.text and block.location.slide == 1 for block in slides.blocks)
+
+    assert slides.coverage == "complete"
+    assert any(
+        block.kind == "table"
+        and block.text == "Category\tHits\tMisses\nBefore\t50\t50\nAfter\t80\t20"
+        for block in slides.blocks
+    )
 
     site = await run_parser(
         "html",

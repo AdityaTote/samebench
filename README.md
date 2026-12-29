@@ -71,7 +71,7 @@ A **workspace** holds the material and learning history for a subject. A **sessi
 <details>
 <summary><strong>What can I study from?</strong></summary>
 
-Start with pasted text or a file such as a PDF, Word document, slide deck, or Markdown note. The pipeline also supports images, audio, video, and caption files with the corresponding extraction tools installed. Web links and YouTube captions depend on deployment settings. PowerPoint extraction reads text and tables and attempts OCR on embedded pictures. Describe visual relationships in words. Unsupported drawings or low-confidence OCR can prevent publication. Check the source status before joining a lesson.
+Start with pasted text or a file such as a PDF, Word document, slide deck, or Markdown note. The pipeline also supports images, audio, video, and caption files with the corresponding extraction tools installed. Web links and YouTube captions depend on deployment settings. PowerPoint extraction reads text, tables, and [supported native charts](docs/samebench-index/acquisition.md#powerpoint-coverage). It also attempts OCR on embedded pictures. Describe visual relationships in words. Unsupported drawings or low-confidence OCR can prevent publication. Check the source status before joining a lesson.
 
 </details>
 

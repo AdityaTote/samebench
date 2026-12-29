@@ -28,6 +28,7 @@ from src.worker.extraction.runner import (
     tesseract_available,
 )
 from src.worker.extraction.schema import Block, Extraction, Location, Region
+from src.worker.extraction.slides import chart_table, decorative, plain_divider
 from src.worker.extraction.web import SnapshotMetadata
 
 
@@ -81,6 +82,8 @@ def office(raw: bytes) -> Extraction:
             def collect(shapes: SlideShapes | GroupShapes) -> None:
                 nonlocal ocr_units
                 for shape in shapes:
+                    if decorative(shape):
+                        continue
                     if isinstance(shape, GroupShape):
                         collect(shape.shapes)
                     elif isinstance(shape, Picture):
@@ -125,9 +128,15 @@ def office(raw: bytes) -> Extraction:
                                 ),
                             )
                         )
+                    elif isinstance(shape, GraphicFrame):
+                        table = chart_table(shape) if shape.has_chart else None
+                        if table:
+                            slide_blocks.append(("table", table))
+                        else:
+                            warnings.add("UNSUPPORTED_SLIDE_VISUAL")
                     elif isinstance(shape, Shape) and shape.has_text_frame and shape.text.strip():
                         slide_blocks.append(("paragraph", shape.text))
-                    elif not shape.is_placeholder:
+                    elif not shape.is_placeholder and not plain_divider(shape):
                         # Charts, connectors and drawings have no reliable text equivalent.
                         warnings.add("UNSUPPORTED_SLIDE_VISUAL")
 
