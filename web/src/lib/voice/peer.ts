@@ -252,20 +252,24 @@ export class VoicePeer {
       )
         this.activeSince.set(source.source, source.rtpTimestamp);
     }
-    while (this.pendingPlayback.length) {
-      const pending = this.pendingPlayback[0];
+    // Tutor confirms a cumulative prefix per response. Never skip a gap
+    // within a response, but let unrelated responses make progress.
+    const blocked = new Set<string>();
+    for (let i = 0; i < this.pendingPlayback.length; ) {
+      const pending = this.pendingPlayback[i];
       const source = sources.find((item) => item.source === pending.ssrc);
       const since = this.activeSince.get(pending.ssrc);
       if (
+        blocked.has(pending.responseId) ||
         since === undefined ||
-        !reachedRtpBoundary(pending.startTimestamp, since)
-      )
-        return;
-      if (
+        !reachedRtpBoundary(pending.startTimestamp, since) ||
         !source ||
         !reachedRtpBoundary(source.rtpTimestamp, pending.timestamp)
-      )
-        return;
+      ) {
+        blocked.add(pending.responseId);
+        i++;
+        continue;
+      }
       try {
         this.channel.send(
           JSON.stringify({
@@ -284,7 +288,7 @@ export class VoicePeer {
         const oldest = this.ackedSegments.keys().next().value;
         if (oldest) this.ackedSegments.delete(oldest);
       }
-      this.pendingPlayback.shift();
+      this.pendingPlayback.splice(i, 1);
     }
   }
 
