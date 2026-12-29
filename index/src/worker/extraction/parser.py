@@ -28,7 +28,7 @@ from src.worker.extraction.runner import (
     tesseract_available,
 )
 from src.worker.extraction.schema import Block, Extraction, Location, Region
-from src.worker.extraction.slides import chart_table, decorative, plain_divider
+from src.worker.extraction.slides import chart_table, decorative, plain_divider, preset_geometry
 from src.worker.extraction.web import SnapshotMetadata
 
 
@@ -77,7 +77,7 @@ def office(raw: bytes) -> Extraction:
         mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         for slide_number, slide in enumerate(Presentation(io.BytesIO(raw)).slides, 1):
             title = slide.shapes.title.text if slide.shapes.title else ""
-            slide_blocks: list[tuple[Literal["table", "paragraph"], str]] = []
+            slide_blocks: list[tuple[Literal["table", "paragraph"], str, Literal[0, 1, 2]]] = []
 
             def collect(shapes: SlideShapes | GroupShapes) -> None:
                 nonlocal ocr_units
@@ -126,29 +126,34 @@ def office(raw: bytes) -> Extraction:
                                     "\t".join(cell.text for cell in row.cells)
                                     for row in shape.table.rows
                                 ),
+                                0,
                             )
                         )
                     elif isinstance(shape, GraphicFrame):
                         table = chart_table(shape) if shape.has_chart else None
                         if table:
-                            slide_blocks.append(("table", table))
+                            slide_blocks.append(("table", *table))
                         else:
                             warnings.add("UNSUPPORTED_SLIDE_VISUAL")
                     elif isinstance(shape, Shape) and shape.has_text_frame and shape.text.strip():
-                        slide_blocks.append(("paragraph", shape.text))
+                        slide_blocks.append(("paragraph", shape.text, 0))
+                        geometry = (preset_geometry(shape) or "").lower()
+                        if "arrow" in geometry or geometry == "chevron":
+                            warnings.add("UNSUPPORTED_SLIDE_VISUAL")
                     elif not shape.is_placeholder and not plain_divider(shape):
                         # Charts, connectors and drawings have no reliable text equivalent.
                         warnings.add("UNSUPPORTED_SLIDE_VISUAL")
 
             collect(slide.shapes)
             if slide.has_notes_slide and (notes := slide.notes_slide.notes_text_frame):
-                slide_blocks.append(("paragraph", notes.text))
-            for element, (kind, text) in enumerate(slide_blocks, 1):
+                slide_blocks.append(("paragraph", notes.text, 0))
+            for element, (kind, text, header_rows) in enumerate(slide_blocks, 1):
                 if text.strip():
                     blocks.append(
                         Block(
                             id=f"slide-{slide_number}-{element}",
                             kind=kind,
+                            repeat_header_rows=header_rows,
                             text=text,
                             headings=(title,) if title else (),
                             location=Location(

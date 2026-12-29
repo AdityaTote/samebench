@@ -71,6 +71,7 @@ async def test_office_html_and_image_in_sandbox() -> None:
     assert slides.coverage == "complete"
     assert any(
         block.kind == "table"
+        and block.repeat_header_rows == 1
         and block.text == "Category\tHits\tMisses\nBefore\t50\t50\nAfter\t80\t20"
         for block in slides.blocks
     )

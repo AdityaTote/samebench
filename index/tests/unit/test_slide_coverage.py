@@ -19,6 +19,7 @@ from pptx.util import Emu, Inches
 from src.worker.error import IngestionError
 from src.worker.extraction import parser
 from src.worker.extraction.schema import Block, Extraction, Location
+from src.worker.indexing.chunk import MAX_INPUT_BYTES, build_manifest, format_passage
 from src.worker.schema import PROFILE
 from src.worker.service import Ingestion
 
@@ -39,6 +40,34 @@ def test_slide_connector_marks_partial():
     result = extract(deck)
     assert result.coverage == "partial"
     assert "UNSUPPORTED_SLIDE_VISUAL" in result.warnings
+
+
+def labeled_arrow_deck() -> Deck:
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[1])
+    assert slide.shapes.title
+    slide.shapes.title.text = "Replication"
+    box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(3), Inches(1))
+    box.text = "Send updates to the replica."
+    return deck
+
+
+def add_labeled_arrow(deck: Deck) -> None:
+    slide = deck.slides[0]
+    arrow = slide.shapes.add_shape(
+        MSO_SHAPE.RIGHT_ARROW, Inches(1), Inches(3), Inches(2), Inches(1)
+    )
+    arrow.text = "Primary to replica"
+
+
+def test_arrow_geometry_is_incomplete_even_with_a_label() -> None:
+    deck = labeled_arrow_deck()
+    assert extract(deck).coverage == "complete"
+    add_labeled_arrow(deck)
+    result = extract(deck)
+    assert result.coverage == "partial"
+    assert result.warnings == ["UNSUPPORTED_SLIDE_VISUAL"]
+    assert any(b.text == "Primary to replica" and b.location.slide == 1 for b in result.blocks)
 
 
 def test_picture_ocr_preserves_slide_and_skips_cropped_images(
@@ -155,9 +184,53 @@ def test_incomplete_or_unsupported_placeholder_chart_is_partial() -> None:
         assert all(b.kind != "table" for b in result.blocks)
 
 
-@pytest.mark.parametrize("missing", [True, False])
-async def test_chart_publication_gate(missing: bool) -> None:
-    evidence = sales_chart(XL_CHART_TYPE.LINE, True, missing)
+@pytest.mark.parametrize("has_title", [True, False])
+def test_long_chart_passages_repeat_headers(has_title: bool) -> None:
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[5])
+    assert slide.shapes.title
+    slide.shapes.title.text = "Quarterly review"
+    chart_data = ChartData()
+    labels = [f"Product line {i:03} — Région Nord" for i in range(120)]
+    chart_data.categories = labels
+    chart_data.add_series("Return rate", [0.25] * 120)  # pyright: ignore[reportUnknownMemberType]
+    chart_data.add_series("On-time rate", [0.75] * 120)  # pyright: ignore[reportUnknownMemberType]
+    frame = slide.shapes.add_chart(
+        XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(6), Inches(4), chart_data
+    )
+    chart = cast(GraphicFrame, frame).chart
+    if has_title:
+        chart.has_title = True
+        chart.chart_title.text_frame.text = "Product performance"
+
+    extraction = extract(deck)
+    manifest = build_manifest(chart_claim(), extraction, "fixture", None)
+    tables = [p for p in manifest.passages if p.evidence_kind == "table"]
+    expected_header = ["Category\tReturn rate\tOn-time rate"]
+    if has_title:
+        expected_header.insert(0, "Product performance")
+    assert len(tables) > 1
+    rows: list[str] = []
+    for passage in tables:
+        lines = passage.content.splitlines()
+        assert lines[: len(expected_header)] == expected_header
+        assert all(header in passage.search_text for header in expected_header)
+        assert len(format_passage(manifest.title, passage.search_text).encode()) <= MAX_INPUT_BYTES
+        assert [location.slide for location in passage.locations] == [1]
+        rows.extend(lines[len(expected_header) :])
+    assert rows == [f"{label}\t0.25\t0.75" for label in labels]
+
+
+def test_chart_row_too_large_fails_instead_of_detaching_header() -> None:
+    evidence = sales_chart(XL_CHART_TYPE.LINE, False)
+    table = next(block for block in evidence.blocks if block.kind == "table")
+    table.text = table.text.replace("February", "図" * MAX_INPUT_BYTES)
+    with pytest.raises(IngestionError) as exc:
+        build_manifest(chart_claim(), evidence, "fixture", None)
+    assert exc.value.code == "INSUFFICIENT_COVERAGE"
+
+
+def chart_claim() -> Mock:
     claim = Mock(title="Sales deck")
     claim.event.workspace_id = uuid4()
     claim.event.source_id = uuid4()
@@ -166,6 +239,18 @@ async def test_chart_publication_gate(missing: bool) -> None:
     claim.revision.embedding_profile = PROFILE
     claim.revision.input_kind = "upload"
     claim.revision.manifest_ref = None
+    return claim
+
+
+@pytest.mark.parametrize("fixture", ["missing_chart_value", "complete_chart", "labeled_arrow"])
+async def test_slide_publication_gate(fixture: str) -> None:
+    if fixture == "labeled_arrow":
+        deck = labeled_arrow_deck()
+        add_labeled_arrow(deck)
+        evidence = extract(deck)
+    else:
+        evidence = sales_chart(XL_CHART_TYPE.LINE, True, fixture == "missing_chart_value")
+    claim = chart_claim()
     storage = AsyncMock()
     storage.put_artifact.return_value = "manifest"
     repository = AsyncMock()
@@ -182,10 +267,12 @@ async def test_chart_publication_gate(missing: bool) -> None:
         patch.object(ingestion, "acquire", return_value=(b"deck", evidence.mime_type, None, None)),
         patch("src.worker.service.extract", return_value=evidence),
     ):
-        if missing:
+        if fixture != "complete_chart":
             with pytest.raises(IngestionError) as failure:
                 await ingestion.process(claim)
             assert failure.value.code == "INSUFFICIENT_COVERAGE"
+            repository.record_extraction.assert_awaited_once_with(claim, evidence)
+            storage.put_artifact.assert_not_awaited()
             embed.assert_not_awaited()
             publication.publish.assert_not_awaited()
         else:

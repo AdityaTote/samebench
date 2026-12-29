@@ -1,7 +1,7 @@
 """Read only embedded chart caches in the isolated Office parser."""
 
 from decimal import Decimal, InvalidOperation
-from typing import Protocol, cast
+from typing import Literal, Protocol, cast
 from xml.etree import ElementTree as ET
 
 from pptx.shapes.base import BaseShape
@@ -25,11 +25,15 @@ def decorative(shape: BaseShape) -> bool:
     return marker is not None and marker.get("val") in ("1", "true", "on")
 
 
+def preset_geometry(shape: BaseShape) -> str | None:
+    geometry = cast(_ShapeXML, shape.element).find(f"./{{*}}spPr/{_DRAW}prstGeom")
+    return geometry.get("prst") if geometry is not None else None
+
+
 def plain_divider(shape: BaseShape) -> bool:
     """Recognize a thin unlabeled rectangle, not connectors, arrows or diagram nodes."""
-    geometry = cast(_ShapeXML, shape.element).find(f"./{{*}}spPr/{_DRAW}prstGeom")
     props = cast(_ShapeXML, shape.element).find("./*/{*}cNvPr")
-    if geometry is None or geometry.get("prst") != "rect" or props is None:
+    if preset_geometry(shape) != "rect" or props is None:
         return False
     if props.get("descr") or props.get("title"):
         return False
@@ -54,7 +58,7 @@ def _points(cache: ET.Element | None) -> list[str]:
     return values
 
 
-def chart_table(frame: GraphicFrame) -> str | None:
+def chart_table(frame: GraphicFrame) -> tuple[str, Literal[1, 2]] | None:
     """Return aligned category data, or decline unsupported or ambiguous caches."""
     try:
         root = ET.fromstring(frame.chart_part.blob)
@@ -95,6 +99,6 @@ def chart_table(frame: GraphicFrame) -> str | None:
             return None
         rows.append("\t".join(names))
         rows.extend("\t".join(row) for row in zip(labels, *columns, strict=True))
-        return "\n".join(rows)
+        return "\n".join(rows), 2 if title else 1
     except (ValueError, KeyError, AttributeError, InvalidOperation, ET.ParseError):
         return None

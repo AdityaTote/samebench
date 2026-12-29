@@ -70,6 +70,7 @@ class Block(BaseModel):
     headings: tuple[str, ...] = ()
     method: Literal["native", "ocr", "mixed", "transcription", "caption"] = "native"
     additional_locations: tuple[Location, ...] = ()
+    repeat_header_rows: Literal[0, 1, 2] = 0
 
     @field_validator("text")
     @classmethod
