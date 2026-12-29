@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="330" viewBox="0 0 1080 330">
+<rect width="1080" height="330" rx="24" fill="#f8f6ee"/>
+<g fill="#203f37" font-family="DejaVu Sans, sans-serif" text-anchor="middle">
+<g fill="#e5ebdf">
+<circle cx="178" cy="78" r="49"/><circle cx="540" cy="78" r="49"/><circle cx="902" cy="78" r="49"/></g>
+<g fill="none" stroke="#203f37" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M158 51h27l14 14v40h-41z M185 51v14h14 M168 77h21m-21 12h15"/>
+<path d="M876 55h52v46h-52z M886 70l4 4 7-8m7 5h14m-32 15 4 4 7-8m7 5h14"/>
+</g>
+<path d="M510 75v6" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M520 66v24" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M530 55v46" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M540 70v16" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M550 60v36" stroke="#a44221" stroke-width="5" stroke-linecap="round"/>
+<path d="M560 68v20" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<path d="M570 75v6" stroke="#203f37" stroke-width="5" stroke-linecap="round"/>
+<g fill="none" stroke="#a44221" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M252 86h211l-10-10m10 10-10 10 M614 86h211l-10-10m10 10-10 10"/>
+<path d="M902 222v35q0 16-16 16H556q-16 0-16-16v-35l-10 10m10-10 10 10"/></g>
+<g font-size="19" fill="#943b1c"><text x="358" y="65">Relevant passages</text><text x="720" y="65">Conversation</text><text x="721" y="306">Open questions for next time</text></g>
+<text x="178" y="166" font-size="28" font-weight="bold">Your material</text>
+<text x="178" y="199" font-size="21">Notes, slides, PDFs</text>
+<text x="540" y="166" font-size="28" font-weight="bold">Voice lesson</text>
+<text x="540" y="199" font-size="21">Questions and answers</text>
+<text x="902" y="166" font-size="28" font-weight="bold">Session review</text>
+<text x="902" y="199" font-size="21">Summary and transcript</text>
+</g></svg>
