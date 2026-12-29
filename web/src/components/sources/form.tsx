@@ -260,6 +260,14 @@ export function SourceForm({
               />
             </Field>
             {file && <p className="meta mt-3">{file.name}</p>}
+            {file && /\.pptx?$/i.test(file.name) && (
+              <output className="meta mt-3 block">
+                Samebench reads slide text and can recognize words in images.
+                Describe diagrams and chart relationships in the speaker notes.
+                Unsupported visuals can prevent the deck from becoming
+                searchable.
+              </output>
+            )}
           </div>
         )}
         {mode === "url" && !linksEnabled && (

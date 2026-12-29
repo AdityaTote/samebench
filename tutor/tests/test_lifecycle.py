@@ -140,7 +140,7 @@ async def test_claim_reconnect_and_finish():
         assert await memory.update(first, patch)
         assert not await memory.update(first, patch)
         assert not await memory.update(first, patch.model_copy(update={"expected_revision": 1}))
-        await repository.release(first, 5)
+        await repository.release(first, 5, 350)
         with pytest.raises(CallError, match="LEASE_LOST"):
             await repository.checkpoint(first, 6)
         replacement = uuid4()
@@ -152,6 +152,7 @@ async def test_claim_reconnect_and_finish():
             )
         second = await repository.claim(token.model_copy(update={"jti": replacement}))
         assert second.duration == 5 and second.budget == first.budget
+        assert second.remainder_ms == 350
         assert second.reconnecting
         assert not await retrieval.history(second)
         assert await retrieval.session_language(second) == "hinglish"

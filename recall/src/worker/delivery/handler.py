@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from time import monotonic
 from uuid import UUID
 
 import asyncpg
@@ -70,37 +71,47 @@ class DeliveryHandler:
             return "invalid_envelope"
 
         session_id = envelope.payload.session_id
-        async with self._pool.acquire() as conn:
+        started = monotonic()
+        timeout = self._settings.database_command_timeout_seconds
+        async with self._pool.acquire(timeout=timeout) as conn:
+            logger.debug(
+                "completion_pool_acquired",
+                wait_ms=round((monotonic() - started) * 1000, 2),
+                busy=self._pool.get_size() - self._pool.get_idle_size(),
+                capacity=self._pool.get_max_size(),
+            )
             ctx = await WorkerRepository.load_session_context(conn, session_id)
             if ctx is None:
-                await WorkerRepository.upsert_worker_failure(
-                    self._pool,
-                    queue_name=self._settings.rabbitmq_completion_queue,
-                    failure_key=f"missing-session:{session_id}",
-                    event_id=event_uuid,
-                    correlation_id=parse_uuid_optional(correlation_id),
-                    error_code="SESSION_NOT_FOUND",
-                    error_message="Completed event referenced an unknown session",
-                )
-                return "invalid_envelope"
+                counts = None
+            else:
+                if (
+                    ctx.status != "ended"
+                    or ctx.workspace_deleted_at is not None
+                    or ctx.user_deleted_at is not None
+                    or ctx.user_status != "active"
+                ):
+                    logger.info(
+                        "completion_skipped_ineligible",
+                        status=ctx.status,
+                        correlation_id=str(corr_uuid),
+                    )
+                    return "skipped_ineligible"
 
-            if (
-                ctx.status != "ended"
-                or ctx.workspace_deleted_at is not None
-                or ctx.user_deleted_at is not None
-                or ctx.user_status != "active"
-            ):
-                logger.info(
-                    "completion_skipped_ineligible",
-                    status=ctx.status,
-                    correlation_id=str(corr_uuid),
-                )
-                return "skipped_ineligible"
+                counts = await WorkerRepository.count_turns_by_finality(conn, session_id)
 
-            final_count, non_final_count = await WorkerRepository.count_turns_by_finality(
-                conn, session_id
+        if counts is None:
+            await WorkerRepository.upsert_worker_failure(
+                self._pool,
+                queue_name=self._settings.rabbitmq_completion_queue,
+                failure_key=f"missing-session:{session_id}",
+                event_id=event_uuid,
+                correlation_id=parse_uuid_optional(correlation_id),
+                error_code="SESSION_NOT_FOUND",
+                error_message="Completed event referenced an unknown session",
             )
+            return "invalid_envelope"
 
+        final_count, non_final_count = counts
         if non_final_count > 0:
             await WorkerRepository.upsert_worker_failure(
                 self._pool,

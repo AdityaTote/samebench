@@ -23,6 +23,20 @@ Desk validates initial metadata and limits. Index resolves the authorized revisi
 
 A selectable footer can conceal an otherwise scanned page. Inspect page regions before deciding that native extraction is complete. Prefer reliable original text when OCR duplicates the same coordinates. Keep table units and header relationships. For unreadable formulas preserve the original region and flag the limitation.
 
+### PowerPoint coverage
+
+PowerPoint [chart placeholders](https://github.com/scanny/python-pptx/blob/master/docs/user/placeholders-using.rst) contain graphic frames. Inspect their content before skipping empty placeholders. For a single 2D bar or column, line, pie or area plot, read cached string categories and named numeric series in point-index order. Store a table with the slide number, optional inline title, category labels and raw cached values. Long charts split between rows, with the title and series labels repeated in each passage. A row that cannot fit with its headers fails coverage checks. No linked workbook is opened or refreshed. Raw values can differ from displayed formats such as percentages.
+
+Missing points, mismatched categories, ambiguous series names, unsupported plots and other unreadable graphic frames flag incomplete coverage. A chart with only numeric or date categories needs a text alternative. The parser skips shapes explicitly [marked decorative](https://github.com/dotnet/Open-XML-SDK/blob/main/data/schemas/schemas_microsoft_com_office_drawing_2017_decorative.json). It also treats an empty rectangle without a title or description as a divider if its short side is at most three points and its aspect ratio is at least 30 to 1. This heuristic can miss meaningful thin bars in manually drawn charts. Include labels or alternative text for those shapes.
+
+The Office sandbox uses Tesseract on up to 12 uncropped picture shapes per deck. It keeps recognized text with the original slide number and picture ID. The existing parser time and memory limits still apply. OCR does not infer diagram relationships. Cropped or unreadable pictures, uncertain OCR, additional pictures beyond the limit, and unsupported drawings such as connectors flag incomplete coverage. Arrows and chevrons also flag incomplete coverage when their text labels are extracted. Index rejects partial results so the previous searchable revision remains available. For a text-only alternative, replace the visuals with a description in the slide body or notes.
+
+#### Evaluating visual interpretation in a future release
+
+Before choosing a vision provider, compare native extraction and OCR with a local model and an approved hosted model on the same synthetic decks. Include cropped images, decorative borders, missing values, charts with percent axes, and diagrams whose arrows change direction. Score exact category and value matches, direction errors, unsupported claims, slide references and correct abstentions. Measure latency, memory and cost per slide.
+
+Reject a candidate that exposes hidden content or silently invents missing data. Review data retention and consent before sending learner material outside the deployment. Keep inferred descriptions separate from quoted evidence. This release uses no vision model.
+
 ### PDF extraction
 
 A sandboxed page count rejects PDFs outside 1–1,000 physical pages. Index then runs sequential, inclusive ranges of at most 32 pages in separate parser processes. These ranges use the original 1-based page numbers; block IDs are scoped to their batch, and citation pages and coordinates stay relative to the original PDF.

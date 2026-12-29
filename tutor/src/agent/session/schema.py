@@ -18,6 +18,7 @@ class Claim(BaseModel):
     generation: int
     budget: int
     duration: int
+    remainder_ms: int = 0
     transcript_offset_ms: int = 0
     reconnecting: bool = False
 

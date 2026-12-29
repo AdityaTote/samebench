@@ -19,7 +19,7 @@ Sometimes you can recognize every term on a slide and still struggle to explain 
 | Study goal | Bring along | Try saying |
 | --- | --- | --- |
 | Prepare for an oral exam | A syllabus and lecture notes | “Ask me one question at a time. Wait for my answer before giving me a hint.” |
-| Understand a diagram | A slide deck | “Walk me through the arrows on slide 8. What would break if we skipped the second step?” |
+| Understand a process | A slide deck | “Walk me through the steps listed on slide 8. What would break if we skipped the second step?” |
 | Compare two explanations | A textbook chapter and class notes | “My notes call this a cache miss. Which example in the chapter shows one?” |
 | Check your reasoning | A worked example | “Let me explain how I got the answer. Stop me at the first assumption I can’t justify.” |
 
@@ -51,7 +51,7 @@ You’re revising computer networks. Your slides show three arrows between a cli
 
 ## After the lesson
 
-Read the summary for a quick recap, open the transcript to revisit the exchange, or follow a source reference back to the page you studied.
+Read the summary for a quick recap, open the transcript to revisit the exchange, or use the page number in a source reference when available to find the passage in your copy.
 
 Next time you open **Computer Networks**, you have a starting point for the next call — **what happens if the final ACK never reaches the server?**
 
@@ -61,7 +61,7 @@ A **workspace** holds the material and learning history for a subject. A **sessi
 
 | When you want to… | Open… |
 | --- | --- |
-| Remind yourself what you covered | The session summary and its question to revisit |
+| Remind yourself what you covered | The session summary and any questions marked for review |
 | Check the exact wording of an explanation | The transcript, which you can also download as JSON |
 | Check a claim against your material | An available source reference in the report or transcript |
 | Practice again with another example | A new session in the same workspace |
@@ -71,7 +71,7 @@ A **workspace** holds the material and learning history for a subject. A **sessi
 <details>
 <summary><strong>What can I study from?</strong></summary>
 
-Start with pasted text or a file such as a PDF, Word document, slide deck, or Markdown note. The pipeline also supports images, audio, video, and caption files with the corresponding extraction tools installed. Web links and YouTube captions depend on deployment settings. Check the source status before joining a lesson.
+Start with pasted text or a file such as a PDF, Word document, slide deck, or Markdown note. The pipeline also supports images, audio, video, and caption files with the corresponding extraction tools installed. Web links and YouTube captions depend on deployment settings. PowerPoint extraction reads text, tables, and [supported native charts](docs/samebench-index/acquisition.md#powerpoint-coverage). It also attempts OCR on embedded pictures. Describe visual relationships in words. Unsupported drawings or low-confidence OCR can prevent publication. Check the source status before joining a lesson.
 
 </details>
 

@@ -16,6 +16,7 @@ from pptx import Presentation
 from pptx.shapes.autoshape import Shape
 from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.group import GroupShape
+from pptx.shapes.picture import Picture
 from pptx.shapes.shapetree import GroupShapes, SlideShapes
 from trafilatura import extract as extract_article
 
@@ -27,6 +28,7 @@ from src.worker.extraction.runner import (
     tesseract_available,
 )
 from src.worker.extraction.schema import Block, Extraction, Location, Region
+from src.worker.extraction.slides import chart_table, decorative, plain_divider, preset_geometry
 from src.worker.extraction.web import SnapshotMetadata
 
 
@@ -39,6 +41,8 @@ def office(raw: bytes) -> Extraction:
         if len(set(names)) != len(names) or any("vbaproject" in name.lower() for name in names):
             raise ValueError
     blocks: list[Block] = []
+    warnings: set[str] = set()
+    ocr_units = 0
     if "word/document.xml" in names and "ppt/presentation.xml" not in names:
         mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         headings: dict[int, str] = {}
@@ -73,12 +77,47 @@ def office(raw: bytes) -> Extraction:
         mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         for slide_number, slide in enumerate(Presentation(io.BytesIO(raw)).slides, 1):
             title = slide.shapes.title.text if slide.shapes.title else ""
-            slide_blocks: list[tuple[Literal["table", "paragraph"], str]] = []
+            slide_blocks: list[tuple[Literal["table", "paragraph"], str, Literal[0, 1, 2]]] = []
 
             def collect(shapes: SlideShapes | GroupShapes) -> None:
+                nonlocal ocr_units
                 for shape in shapes:
+                    if decorative(shape):
+                        continue
                     if isinstance(shape, GroupShape):
                         collect(shape.shapes)
+                    elif isinstance(shape, Picture):
+                        # OCR reads the original bitmap. Never index hidden cropped text.
+                        if any(
+                            (shape.crop_left, shape.crop_top, shape.crop_right, shape.crop_bottom)
+                        ):
+                            warnings.add("CROPPED_SLIDE_IMAGE")
+                            continue
+                        if ocr_units >= 12:
+                            warnings.add("SLIDE_OCR_LIMIT")
+                            continue
+                        ocr_units += 1
+                        try:
+                            evidence = image(shape.image.blob)
+                        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                            warnings.add("UNREADABLE_SLIDE_IMAGE")
+                            continue
+                        warnings.update(evidence.warnings)
+                        for line in evidence.blocks:
+                            blocks.append(
+                                Block(
+                                    id=f"slide-{slide_number}-picture-{ocr_units}-{line.id}",
+                                    kind="paragraph",
+                                    method="ocr",
+                                    text=line.text,
+                                    headings=(title,) if title else (),
+                                    location=Location(
+                                        slide=slide_number,
+                                        element=shape.shape_id,
+                                        section=title or None,
+                                    ),
+                                )
+                            )
                     elif isinstance(shape, GraphicFrame) and shape.has_table:
                         slide_blocks.append(
                             (
@@ -87,20 +126,34 @@ def office(raw: bytes) -> Extraction:
                                     "\t".join(cell.text for cell in row.cells)
                                     for row in shape.table.rows
                                 ),
+                                0,
                             )
                         )
+                    elif isinstance(shape, GraphicFrame):
+                        table = chart_table(shape) if shape.has_chart else None
+                        if table:
+                            slide_blocks.append(("table", *table))
+                        else:
+                            warnings.add("UNSUPPORTED_SLIDE_VISUAL")
                     elif isinstance(shape, Shape) and shape.has_text_frame and shape.text.strip():
-                        slide_blocks.append(("paragraph", shape.text))
+                        slide_blocks.append(("paragraph", shape.text, 0))
+                        geometry = (preset_geometry(shape) or "").lower()
+                        if "arrow" in geometry or geometry == "chevron":
+                            warnings.add("UNSUPPORTED_SLIDE_VISUAL")
+                    elif not shape.is_placeholder and not plain_divider(shape):
+                        # Charts, connectors and drawings have no reliable text equivalent.
+                        warnings.add("UNSUPPORTED_SLIDE_VISUAL")
 
             collect(slide.shapes)
             if slide.has_notes_slide and (notes := slide.notes_slide.notes_text_frame):
-                slide_blocks.append(("paragraph", notes.text))
-            for element, (kind, text) in enumerate(slide_blocks, 1):
+                slide_blocks.append(("paragraph", notes.text, 0))
+            for element, (kind, text, header_rows) in enumerate(slide_blocks, 1):
                 if text.strip():
                     blocks.append(
                         Block(
                             id=f"slide-{slide_number}-{element}",
                             kind=kind,
+                            repeat_header_rows=header_rows,
                             text=text,
                             headings=(title,) if title else (),
                             location=Location(
@@ -110,7 +163,15 @@ def office(raw: bytes) -> Extraction:
                     )
     else:
         raise ValueError
-    return Extraction(extractor="ooxml.v1", content_type="document", mime_type=mime, blocks=blocks)
+    return Extraction(
+        extractor="ooxml.v1",
+        content_type="document",
+        mime_type=mime,
+        blocks=blocks,
+        coverage="partial" if warnings else "complete",
+        warnings=sorted(warnings),
+        ocr_units=ocr_units,
+    )
 
 
 def image(raw: bytes) -> Extraction:

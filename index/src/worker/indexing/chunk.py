@@ -109,6 +109,29 @@ def split(
         offset = end
 
 
+def split_chart(text: str, limit: int, header_rows: int) -> Iterator[tuple[int, int, str]]:
+    lines = text.split("\n")
+    header = "\n".join(lines[:header_rows]) + "\n"
+    header_bytes = len(header.encode())
+    start = end = len(header)
+    size = header_bytes
+    for row in lines[header_rows:]:
+        row_bytes = len(row.encode())
+        if header_bytes + row_bytes > limit:
+            raise IngestionError(
+                "INSUFFICIENT_COVERAGE",
+                "A chart row and its headers exceed the passage limit.",
+            )
+        if size + row_bytes > limit:
+            yield start, end - 1, header + text[start : end - 1]
+            start = end
+            size = header_bytes
+        end += len(row) + 1
+        size += row_bytes + 1
+    if start < end:
+        yield start, end - 1, header + text[start : end - 1]
+
+
 def semantic_boundaries(text: str, distances: SentenceDistances) -> tuple[int, ...]:
     sentences = [0, *(match.end() for match in re.finditer(r"[.!?।]\s+", text)), len(text)]
     if not 5 <= len(sentences) <= 65:
@@ -172,7 +195,12 @@ def build_manifest(
             semantic_work += 1
             boundaries = semantic_boundaries(text, semantic)
             used_semantic |= bool(boundaries)
-        for start, end, piece in split(text, limit, block.kind, boundaries):
+        pieces = (
+            split_chart(text, limit, block.repeat_header_rows)
+            if block.repeat_header_rows
+            else split(text, limit, block.kind, boundaries)
+        )
+        for start, end, piece in pieces:
             ordinal = len(passages) + 1
             if ordinal > max_passages:
                 raise IngestionError(
@@ -183,13 +211,14 @@ def build_manifest(
             location = block.location
             if line is not None:
                 line += text.count("\n", previous, start)
+                row_span = text[start:end]
                 location = location.model_copy(
                     update={
                         "line_start": line,
-                        "line_end": line + piece.rstrip("\n").count("\n"),
+                        "line_end": line + row_span.rstrip("\n").count("\n"),
                     }
                 )
-                line += piece.count("\n")
+                line += row_span.count("\n")
                 previous = end
             passages.append(
                 Passage(

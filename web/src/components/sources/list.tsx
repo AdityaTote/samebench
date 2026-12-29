@@ -44,6 +44,14 @@ export function SourceStatus({ source }: { source: Source }) {
           ? "Not searchable"
           : statuses[source.target_status]}
       </p>
+      {failed &&
+        (source.error_code === "INSUFFICIENT_COVERAGE" ||
+          source.error_code === "NO_EVIDENCE") && (
+          <p className="muted">
+            Some content could not be read. Replace unclear images or diagrams
+            with text and upload the revised file.
+          </p>
+        )}
       {source.is_searchable && !source.latest_is_searchable && (
         <p className="muted">
           Version {source.active_version} is still searchable
